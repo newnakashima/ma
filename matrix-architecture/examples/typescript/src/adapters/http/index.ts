@@ -31,7 +31,7 @@ export function createHttpHandler({ db, authenticate, reportUnexpected }: Depend
 
       // JSON として読めない本文は undefined とし、入口の共通処理で INVALID_INPUT にする
       const input: unknown = await request.json().catch(() => undefined);
-      const result = await capability.execute(input, { db, actor });
+      const result = await capability.execute(input, { db, actor, reportUnexpected });
 
       return result.ok
         ? Response.json(result.value)

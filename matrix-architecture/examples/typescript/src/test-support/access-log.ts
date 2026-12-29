@@ -8,6 +8,7 @@ interface Declared {
 interface PlanNode {
   "Node Type": string;
   "Relation Name"?: string;
+  Operation?: string;
   Plans?: PlanNode[];
 }
 
@@ -23,22 +24,33 @@ export class AccessLog {
     for (const { Plan } of queryPlan as { Plan: PlanNode }[]) this.#visit(Plan);
   }
 
-  #visit(node: PlanNode): void {
+  /**
+   * target は更新または削除の対象。対象の行を探すための読み取りは記録しない。
+   * 更新文のサブクエリが対象と同じテーブルを読む場合は、区別できず記録から漏れる。
+   */
+  #visit(node: PlanNode, target?: string): void {
     const table = node["Relation Name"];
-    if (table) {
-      (node["Node Type"] === "ModifyTable" ? this.writes : this.reads).add(table);
+    if (node["Node Type"] === "ModifyTable") {
+      if (table) this.writes.add(table);
+      target = node.Operation === "Insert" ? undefined : table;
+    } else if (table && table !== target) {
+      this.reads.add(table);
     }
-    node.Plans?.forEach((child) => this.#visit(child));
+    node.Plans?.forEach((child) => this.#visit(child, target));
   }
 
   /** ケイパビリティと、それが使うリユーザブルの宣言を渡す。 */
-  assertMatches(...declarations: Declared[]): void {
+  assertMatches(capability: Declared & { mutates: boolean }, ...reusables: Declared[]): void {
+    if (!capability.mutates) {
+      assert.deepEqual([...this.writes], [], "変更しない宣言なのに書き込みがある。mutates を直す");
+    }
+
+    const declarations = [capability, ...reusables];
     const reads = new Set(declarations.flatMap((d) => d.reads));
     const writes = new Set(declarations.flatMap((d) => d.writes));
 
-    // 更新対象の行を探すための読み取りは、書き込みの宣言に含まれるものとする
     const undeclared = [
-      ...[...this.reads].filter((t) => !reads.has(t) && !writes.has(t)).map((t) => `reads: ${t}`),
+      ...[...this.reads].filter((t) => !reads.has(t)).map((t) => `reads: ${t}`),
       ...[...this.writes].filter((t) => !writes.has(t)).map((t) => `writes: ${t}`),
     ];
     assert.deepEqual(undeclared, [], "宣言にないアクセスがある。入口の宣言に追加する");
