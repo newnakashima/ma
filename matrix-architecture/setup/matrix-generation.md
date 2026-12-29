@@ -1,102 +1,102 @@
-# マトリックスの生成とアクセスの照合
+# Matrix Generation and Access Verification
 
-マトリックスの目的は、コードをすべて読まずに、変更の影響を受けるケイパビリティを見つけることにある。この文書では、マトリックス、生成コメント、アクセスの照合という 3 つの仕組みを説明する。
+The purpose of the matrix is to identify which capabilities are affected by a change without reading the entire codebase. This document covers three mechanisms: matrix generation, generated comments, and access verification.
 
-## 目次
+## Contents
 
-- 導入の順序
-- 情報の集め方
-- 出力の形
-- 生成コメントの挿入
-- CI での検査
-- 宣言と実際のアクセスの照合
-- 限界
+- Rollout Order
+- Collecting Information
+- Output Format
+- Inserting Generated Comments
+- CI Verification
+- Verifying Declared vs. Actual Accesses
+- Limitations
 
-## 導入の順序
+## Rollout Order
 
-それぞれの段階だけでも役に立つため、必要になったところまで進める。
+Each stage is useful on its own, so adopt only as far as you need:
 
-1. 入口の宣言を集め、権限、読み取り、書き込みの列を作る。
-2. 参照関係を解析し、リユーザブルの列を作る。リユーザブルの `reads` / `writes` も合わせる。
-3. テストで、宣言と実際のアクセスを照合する。
-4. 暗黙の適用の規則を反映し、コメントを生成する。
-5. イベントの発行と購読を加える。
+1. Collect entry point declarations to build columns for permissions, reads, and writes.
+2. Analyze imports to add columns for reusables, and merge each reusable's `reads` / `writes`.
+3. Verify declared accesses against actual accesses in tests.
+4. Apply implicit application rules and generate comments.
+5. Add event publication and subscription tracking.
 
-照合がない段階では、`reads` / `writes` の宣言は確認されていない情報である。マトリックスにもそのことを書く。
+Before step 3 is in place, `reads` / `writes` declarations are unverified; note this explicitly in the matrix output.
 
-## 情報の集め方
+## Collecting Information
 
-| 情報 | 集め方 |
+| Information | How to Collect |
 |---|---|
-| 名前、権限、`reads` / `writes` | 入口の宣言を読み込む。読み込むだけでは副作用が起きないことを前提とする |
-| 手続きから呼び出すリユーザブル | 手続きからの参照をたどる。リユーザブルが使うリユーザブルも含める |
-| 暗黙に適用されるリユーザブル | 適用の規則を、宣言に対して評価する |
-| イベント | 発行する関数の呼び出しと、購読側のアダプタの登録を探す |
+| Name, permission, `reads` / `writes` | Load entry point declarations (assuming loading triggers no side effects) |
+| Reusables called from procedures | Trace imports from procedures, transitively through reusables used by reusables |
+| Implicitly applied reusables | Evaluate implicit application rules against declarations |
+| Events | Locate calls to event publish functions and subscriber adapter registrations |
 
-参照の解析には、言語の構文解析器や、依存の検査で使うツールの出力を使う。文字列の検索で代用すると、別名での参照や複数行にわたる記述を見落とす。
+Use the language's parser or output from your dependency checker to analyze imports. Plain string search misses aliased imports and multiline statements.
 
-参照はファイル単位で判定するため、1 つのファイルに複数のリユーザブルがあると、使っていないものまで列に現れる。リユーザブルごとにファイルを分ける。
+Because imports are tracked at file granularity, placing multiple reusables in one file causes unused reusables to appear in the matrix. Keep each reusable in its own file.
 
-イベントは、名前を定数または文字列でそのまま書く規則にする。実行時に組み立てた名前は解析できない。
+Require event names to be string literals or constants. Event names constructed at runtime cannot be analyzed statically.
 
-## 出力の形
+## Output Format
 
-マトリックスは、次の 3 つの問いに答えられればよい。
+The matrix should answer three questions:
 
-- このケイパビリティは、何に依存しているか。
-- このリユーザブルを使っているのは、どのケイパビリティか。
-- このテーブルや外部サービスを読み書きするのは、どのケイパビリティか。
+- What does this capability depend on?
+- Which capabilities use this reusable?
+- Which capabilities read from or write to this table or external service?
 
-ケイパビリティが増えると、表全体を読むこと自体がコンテキストを消費する。必要な行や列だけを取り出せるようにし、使い方をプロジェクトの説明に書く。人が読む表で列が多すぎる場合は、純粋関数の汎用ヘルパーを表から除く。
+As the number of capabilities grows, reading the entire table consumes context on its own. Provide a way to query specific rows or columns and document how to use it in the project documentation. For human-readable tables with too many columns, omit pure general-purpose helpers.
 
-ファイルに保存するか、必要なときにコードから求めるかは、実装に合わせて決める。保存する場合は、並び順を名前などで固定する。実行するたびに順序が変わると、内容が同じでも差分が生じる。
+Whether to commit the matrix to a file or compute it on demand depends on your workflow. If committed, sort rows and columns deterministically (for example, by name) so re-runs do not produce spurious diffs.
 
-## 生成コメントの挿入
+## Inserting Generated Comments
 
-- 開始と終了の印を決め、その間だけを書き換える。印がなければ、入口の宣言の直前に挿入する。
-- 何度実行しても同じ結果になるようにする。
-- コードを整形するツールと結果が食い違わないようにする。生成の後に整形するか、整形の対象から除く。
-- 適用されるものがなければ、印ごと削除する。
+- Define start and end markers and rewrite only the block between them. If no markers exist, insert the block immediately before the entry point declaration.
+- Make generation idempotent so repeated runs produce identical output.
+- Keep output consistent with your code formatter: either run the formatter after generation or exclude generated blocks from formatting.
+- If nothing applies implicitly, remove the markers as well.
 
-## CI での検査
+## CI Verification
 
-生成コメントなど、保存している生成物を再生成し、保存されている内容と違えば失敗させる。エラーメッセージには、再生成するコマンドを書く。
+Regenerate committed artifacts (such as generated comments) in CI and fail if they differ from what is committed. Include the command to regenerate in the error message:
 
 ```text
-create-order の生成コメントが最新ではない。次のコマンドで再生成し、差分を確認してからコミットする。
+Generated comments for create-order are out of date. Regenerate with the following command, review the diff, and commit:
   npm run matrix
 ```
 
-差分は、変更の影響を示す情報でもある。意図しないテーブルや列が現れたら、実装を見直す。
+The diff also acts as an impact summary. If an unexpected table or column appears, inspect the implementation.
 
-## 宣言と実際のアクセスの照合
+## Verifying Declared vs. Actual Accesses
 
-テストの実行中にアクセス先を記録し、ケイパビリティと、それが使うリユーザブルの宣言を合わせたものと比べる。記録は、手続きに渡す接続やクライアントを包んで行う。前提データの準備や結果の検証に使う接続は、記録の対象にしない。
+Record actual access targets during test runs and compare them against the union of declarations from the capability and the reusables it uses. Wrap the connection or client passed into the procedure; do not record accesses made by connections used for test setup or assertions.
 
-### DB
+### Databases
 
-| 方法 | 検出できること | 注意点 |
+| Approach | What It Detects | Caveats |
 |---|---|---|
-| 実行計画からテーブル名を得る | 宣言にないアクセスと、使われない宣言 | 対象の DB が、実行計画を機械で処理できる形で出力する必要がある |
-| 実行された SQL を構文解析する | 宣言にないアクセスと、使われない宣言 | ビューの先のテーブルはわからない |
-| 宣言したテーブルだけに権限を持つロールで実行する | 宣言にないアクセス | 使われない宣言は検出できない |
+| Extract table names from query execution plans | Undeclared accesses and unused declarations | Requires the DB to output machine-readable execution plans |
+| Parse executed SQL queries | Undeclared accesses and unused declarations | Cannot resolve underlying tables behind views |
+| Execute with a DB role granted permissions only on declared tables | Undeclared accesses | Cannot detect unused declarations |
 
-どの方法も、実行時に完成した SQL を対象とするため、動的に組み立てられたクエリも扱える。
+All three inspect the final SQL at runtime, so they handle dynamically constructed queries.
 
-実行計画を使う方法の一例が、`examples/typescript/src/test-support/access-log.ts` にある。PostgreSQL の実行計画では、次の点に注意する。
+See `examples/typescript/src/test-support/access-log.ts` for an example using query execution plans. When using PostgreSQL execution plans, note that:
 
-- ビューは、元のテーブルとして現れる。
-- 外部キーの確認とトリガーによるアクセスは現れない。トリガーで書き込むテーブルは、宣言に手で加え、照合の対象から除く。
-- 常に偽になる条件など、DB が読む必要がないと判断したテーブルは現れない。
+- Views appear as their underlying tables.
+- Foreign key checks and accesses performed by triggers do not appear. Add tables written by triggers to declarations manually and exclude them from automated matching.
+- Tables the planner optimizes away (for example, always-false predicates) do not appear.
 
-更新や削除では、対象の行を探すための読み取りも起きる。この読み取りだけは、書き込みの宣言に含まれるものとして扱う。値を読んで手続きの判断に使う場合は、書き込むテーブルでも `reads` に書く。書き込むテーブルの読み取りをすべて宣言済みとして扱うと、この宣言の漏れを検出できない。
+Updates and deletes also read the target table to locate rows to modify. Treat only that lookup read as covered by the write declaration. If the procedure reads values to make decisions, declare the table in `reads` even when it is also in `writes`; otherwise missing read declarations go undetected.
 
-### DB 以外
+### Non-Database Targets
 
-クライアントを包み、接続先と操作の種類を記録する。フェイクサーバーを使う場合は、サーバー側で受け取った内容を記録してもよい。宣言にない接続先への通信は、テスト環境で遮断する。
+Wrap the client to record target destinations and operation types, or record received requests inside a fake server. Block requests to undeclared destinations in the test environment.
 
-## 限界
+## Limitations
 
-- テストで実行されなかった経路の宣言漏れは検出できない。
-- 同じテーブルのどの列を使っているかはわからない。列の意味を変える場合は、マトリックスで見つけたケイパビリティのコードを確認する。
-- ケイパビリティを経由しない書き込みは現れない。管理用のスクリプトや、他のシステムが同じ DB に書き込む場合は、表とは別に記録する。
+- Missing declarations on code paths not executed by tests cannot be detected.
+- Column-level usage within a table is not tracked; when changing a column's meaning, inspect the capabilities identified in the matrix.
+- Writes bypassing capabilities (such as admin scripts or other systems sharing the DB) do not appear in the matrix; document them separately.

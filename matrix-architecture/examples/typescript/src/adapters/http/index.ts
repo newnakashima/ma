@@ -1,12 +1,12 @@
 import { createOrder } from "../../capabilities/create-order/index.ts";
 import type { Actor, Capability, Db } from "../../reusables/capability-entry/index.ts";
 
-/** HTTP の経路とケイパビリティの対応。ケイパビリティを追加したら、ここに 1 行足す。 */
+/** Mapping from HTTP routes to capabilities. Add one line here when adding a capability. */
 const routes: Record<string, Capability> = {
   "POST /orders": createOrder,
 };
 
-/** エラーとステータスの対応。ここにないエラーは 422 とする。 */
+/** Mapping from errors to HTTP status codes. Unlisted errors default to 422. */
 const statusByError: Record<string, number> = {
   INVALID_INPUT: 400,
   FORBIDDEN: 403,
@@ -29,7 +29,7 @@ export function createHttpHandler({ db, authenticate, reportUnexpected }: Depend
       const actor = await authenticate(request);
       if (!actor) return failure(401, "UNAUTHENTICATED");
 
-      // JSON として読めない本文は undefined とし、入口の共通処理で INVALID_INPUT にする
+      // Treat bodies that cannot be parsed as JSON as undefined so shared entry point logic returns INVALID_INPUT
       const input: unknown = await request.json().catch(() => undefined);
       const result = await capability.execute(input, { db, actor, reportUnexpected });
 

@@ -1,65 +1,65 @@
 ---
 name: "matrix-architecture"
-description: "Matrix Architecture（機能単位のケイパビリティ×横断的なリユーザブル）を採用しているプロジェクト、または採用を検討しているプロジェクトで、コードを設計・実装・変更・移行・レビューするときに使う。該当するプロジェクトでは、新機能の追加、共通化の判断、モジュール分割、テスト方針を相談されたときにも使う。"
+description: "Use when designing, implementing, modifying, migrating, or reviewing code in projects that use or are considering Matrix Architecture (vertical feature capabilities crossed by horizontal reusables). Also use in such projects when asked for advice on adding features, deciding whether to share code, splitting modules, or planning testing strategies."
 ---
 
 # Matrix Architecture
 
-Matrix Architecture は、AI エージェントがコードを読み書きすることを前提とした設計手法である。コードを技術レイヤーで分けず、機能単位の縦のスライスに分ける。目的は、1 つの変更に必要なコンテキストを 1 つのスライスに局所化することにある。
+Matrix Architecture is a design approach that assumes AI agents will read and write the code. Instead of dividing code by technical layer, it divides code into vertical slices by feature. The goal is to localize the context needed for one change within a single slice.
 
-縦軸のケイパビリティと横軸のリユーザブルが交差する様子から、この名前が付いている。
+The name comes from its two axes: vertical capabilities crossed by horizontal reusables.
 
-## 適用条件
+## When to Apply
 
-次のいずれかに当てはまる場合だけ適用する。
+Apply this skill only when at least one of the following holds:
 
-- ユーザーが Matrix Architecture を使うと明示している、または採用や移行を相談している。
-- CLAUDE.md、AGENTS.md、README などに、採用していると書かれている。
-- 既存のコードが、ケイパビリティの宣言とリユーザブルに分かれている。
+- The user explicitly asks to use Matrix Architecture, or asks about adopting or migrating to it.
+- `CLAUDE.md`, `AGENTS.md`, `README`, or similar project documentation states that the project uses it.
+- The existing codebase is already structured into capability declarations and reusables.
 
-当てはまらない場合は、プロジェクトの既存の設計に従う。この設計が有効だと考えたときは提案にとどめ、了承を得ずに適用しない。
+Otherwise, follow the project's existing architecture. If you believe Matrix Architecture would be beneficial, limit yourself to suggesting it and do not apply it without explicit approval.
 
-## トレードオフ
+## Trade-off
 
-この設計では、コードのコンテキストを局所化する代わりに、データを介した結合がコードの構造に現れにくくなる。DB 側の変更は、互いを呼び出していないケイパビリティの間に齟齬を起こしうる。これは設計に伴うトレードオフであり、検知と移行の手段は、使用するツールチェーンに合わせて選ぶ。
+While this design localizes code context, it makes coupling through data less visible in the code structure. A database change can cause inconsistencies between capabilities that never call each other. This is an inherent trade-off of the architecture; choose detection and migration mechanisms that fit your toolchain.
 
-## 用語
+## Terminology
 
-| 用語 | 意味 |
+| Term | Meaning |
 |---|---|
-| ケイパビリティ | 1 つの機能を提供する縦のスライスを指す。Vertical Slice Architecture のスライスに相当する |
-| 手続き | ケイパビリティの処理の本体を指す。入力を受け取ってから値を返すまでの処理で、内部をモジュールに分けた場合はそれらも含む。入口の宣言と、入口の共通処理は含まない |
-| リユーザブル | 複数のケイパビリティから呼び出される横断的なコードを指す。ロギング、認証・認可、ミドルウェア、ドメインロジック、純粋関数の汎用ヘルパーなどが該当する |
-| アダプタ | Web API、CLI、MCP、定期ジョブ、Webhook、イベント購読などの起動元をケイパビリティに接続する薄いコードを指す |
-| 実行者 | ケイパビリティを呼び出した利用者またはシステムを指す。コードでは `actor` と書く |
-| マトリックス | ケイパビリティとリユーザブルの対応関係を指す。入口の宣言と静的解析から求める |
+| Capability | A vertical slice that provides one feature, corresponding to a slice in Vertical Slice Architecture. |
+| Procedure | The core implementation of a capability—from receiving input to returning a value, including any internal modules if split. Excludes the entry point declaration and shared entry point logic. |
+| Reusable | Cross-cutting code called from multiple capabilities, such as logging, authentication/authorization, middleware, domain logic, and pure general-purpose helpers. |
+| Adapter | Thin code that connects a trigger—such as a Web API, CLI, MCP server, scheduled job, webhook, or event subscriber—to a capability. |
+| Actor | The user or system that invokes a capability. Written as `actor` in code. |
+| Matrix | The mapping between capabilities and reusables, derived from entry point declarations and static analysis. |
 
-## 判断基準
+## Decision Criterion
 
-設計に迷ったら、次の問いで決める。
+When unsure about a design decision, decide with the following question:
 
-> このケイパビリティを変更するとき、エージェントが読む必要のあるファイルと行数は減るか。
+> When changing this capability, does this reduce the number of files and lines an agent needs to read?
 
-減るなら採用し、増えるなら採用しない。モジュール分割と抽象化にはこの問いを使う。一般的な設計の慣習と答えが食い違うときは、この問いの答えを優先する。
+If yes, adopt it; if it increases them, do not. Use this question for module splitting and abstraction. When the answer conflicts with general design conventions, prioritize the answer to this question.
 
-共通化にはこの問いを使わず、「重複かリユーザブルか」の基準で判断する。整合性が崩れると不具合になるため、読む量より優先される。
+Do not use this question for code sharing—use the "Duplicate or Reusable?" criteria instead. Consistency bugs take priority over reading volume.
 
-## ケイパビリティの書き方
+## Writing Capabilities
 
-### 1 つの操作を 1 つのケイパビリティにする
+### One Operation per Capability
 
-呼び出し元から見た 1 つの操作を、1 つのケイパビリティとする。「注文管理」のようなまとまりではなく、`create-order`、`cancel-order`、`list-orders` のように分ける。在庫の引き当てのように単独では呼び出されない処理は、ケイパビリティにせず、それを必要とする手続きの中に書く。複数のケイパビリティで必要になったら、「重複かリユーザブルか」の基準で判断する。
+Make one operation, as seen by its caller, into one capability. Rather than grouping into something like "order management", split into `create-order`, `cancel-order`, and `list-orders`. Operations that are never called on their own, such as reserving inventory, should not be separate capabilities; write them inside the procedure that needs them. When multiple capabilities need the same logic, evaluate it using "Duplicate or Reusable?".
 
-プロジェクトに配置規則がない場合は、次の配置を標準とする。拡張子とファイル名は言語の慣習に合わせる。
+If the project has no layout convention, use the following standard layout, adapting file names and extensions to the language's conventions:
 
 ```text
 src/
   capabilities/
     create-order/
-      index.ts        # 入口の宣言と手続き
+      index.ts        # Entry point declaration and procedure
       index.test.ts
   reusables/
-    capability-entry/   # 入口の共通処理
+    capability-entry/   # Shared entry point logic
     tax/
       index.ts
       index.test.ts
@@ -69,63 +69,63 @@ src/
     jobs/
 ```
 
-### 一連の手続きとして書く
+### Write as a Single Procedure
 
-次の処理をレイヤーに分けず、上から順に読める手続きとして書く。
+Write the following steps as a single top-to-bottom procedure without splitting into technical layers:
 
-1. パラメータを受け取る
-2. DB、ストレージ、外部サービスなどにアクセスする
-3. ロジックを実行する
-4. 副作用を起こす
-5. 値を返す
+1. Receive parameters
+2. Access databases, storage, or external services
+3. Execute logic
+4. Perform side effects
+5. Return a value
 
-順序は機能に合わせて入れ替えてよい。複数の階層やインターフェースを追わなくても、ケイパビリティの実装を読めば動作を把握できる状態を目指す。
+Reorder these steps as needed for the feature. Aim for a state where reading the capability's implementation is enough to understand what it does, without tracing through multiple layers or interfaces.
 
-### 入口の形だけを揃える
+### Standardize Only the Entry Point
 
-すべてのケイパビリティは、入口で次の項目を宣言する。
+Every capability declares the following at its entry point:
 
-- 名前
-- 説明
-- 入力スキーマ
-- 出力の型またはスキーマ
-- 起こりうるエラー
-- 必要な権限
-- 読み取り先と書き込み先（`reads` / `writes`）
+- Name
+- Description
+- Input schema
+- Output type or schema
+- Possible errors
+- Required permission
+- Read and write targets (`reads` / `writes`)
 
-`reads` と `writes` には、手続きが直接アクセスするテーブル、ストレージ、外部サービスを書く。条件によってアクセス先が変わる場合は、可能性のあるものをすべて書く。リユーザブルを経由したアクセスはリユーザブル側で宣言するため、ここには書かない。
+In `reads` and `writes`, list every table, storage target, and external service accessed directly by the procedure. If access targets vary conditionally, list all possible targets. Do not list targets accessed via reusables here, because reusables declare their own.
 
-業務データを変更するかどうかは、リユーザブルを経由した変更も含めて、入口の宣言だけでわかるようにする。`writes` が空でも、リユーザブルを経由して変更することがあるためである。表し方は実装に合わせて決める。
+Make it clear from the entry point declaration alone whether the capability mutates business data, including mutations through reusables, since a capability may mutate data via a reusable even when its own `writes` is empty. Choose the representation that fits your implementation.
 
-アダプタはこの宣言をもとに作る。アダプタの仕事は、認証、入力の変換、ケイパビリティの呼び出し、結果の変換に限る。業務上の判断をアダプタに書くと、別のインターフェースから呼んだときに動作が変わってしまう。
+Build adapters from these declarations. Limit an adapter's responsibilities to authentication, input conversion, invoking the capability, and output conversion. Putting business decisions in an adapter causes behavior to diverge when the capability is called from another interface.
 
-### 検証と認可の分担を守る
+### Keep Validation and Authorization Responsibilities Clear
 
-| 場所 | 担当 |
+| Location | Responsibility |
 |---|---|
-| アダプタ | 認証を行い、実行者をケイパビリティに渡す |
-| 入口の共通処理 | 入力スキーマと、宣言された権限を検証する |
-| ケイパビリティの手続き | 対象データに対する認可を確認する。自分の注文だけを読める、といった条件が該当する |
+| Adapter | Authenticate the caller and pass the actor to the capability. |
+| Shared entry point logic | Validate the input schema and verify the declared permission. |
+| Capability procedure | Check authorization against the target data (for example, ensuring a user can read only their own orders). |
 
-宣言された権限の検証をアダプタに任せない。検証を書き忘れたアダプタから、権限のない実行者が呼び出せてしまうためである。
+Never delegate verification of the declared permission to adapters. If an adapter forgets to check, an unauthorized actor could invoke the capability.
 
-### 実装例
+### Example Implementation
 
-次は TypeScript での一例である。`defineCapability` という関数も一例に過ぎない。宣言を関数、クラス、デコレータなどのどれで表すかは、対象プロジェクトの言語と既存の定義に合わせる。守るべきなのは、入口で必要な項目が宣言され、検証と認可の分担が保たれていることである。
+Below is an example in TypeScript. `defineCapability` is just one approach; whether declarations use functions, classes, or decorators should match the project's language and existing conventions. What matters is that the required items are declared at the entry point and the split of validation and authorization responsibilities is preserved.
 
 ```ts
-// @matrix:begin 静的解析による生成。手で編集しない
-// 認可: order:create を持つ実行者だけが呼び出せる
-// 監査ログ: 実行者と結果を audit_logs に記録する
+// @matrix:begin Generated by static analysis. Do not edit manually.
+// Authorization: Callable only by actors with order:create
+// Audit log: Records the actor and outcome in audit_logs
 // @matrix:end
 export const createOrder = defineCapability({
   name: "create-order",
-  description: "在庫を引き当てて注文を作成する",
+  description: "Reserve inventory and create an order",
   input: CreateOrderInput,
   output: CreateOrderOutput,
   errors: ["ITEM_NOT_FOUND", "OUT_OF_STOCK"],
   permission: "order:create",
-  mutates: true, // リユーザブルを経由した変更も含めて、業務データを変更するか
+  mutates: true, // Whether business data is mutated, including via reusables
   reads: ["items"],
   writes: ["items", "orders"],
   async run(input, { db, actor }) {
@@ -142,7 +142,7 @@ export const createOrder = defineCapability({
         input.itemId,
       ]);
 
-      // 税計算は全機能で一致している必要があるため、リユーザブルを使う
+      // Use a reusable because tax calculation must be consistent across all features
       const total = calculateTaxIncluded(item.price * input.quantity);
 
       const [order] = await tx.query(
@@ -156,177 +156,177 @@ export const createOrder = defineCapability({
 });
 ```
 
-途中で失敗したときは、それまでの書き込みが残らないようにする。この例では、想定するエラーを例外として投げてロールバックさせ、入口の共通処理で、宣言されたエラーに変換している。失敗を返り値で表す場合は、多くのライブラリでそのままコミットされるため、明示的にロールバックする。
+When a procedure fails partway through, ensure no prior writes persist. In this example, expected errors are thrown as exceptions to trigger a rollback, and shared entry point logic converts them into declared errors. If failures are represented as return values, explicitly roll back, since most libraries commit transactions when no exception is thrown.
 
-### 内部構造は自由にする
+### Leave Internal Structure Free
 
-ケイパビリティの内部は、任意にモジュール分割してよい。例えば DB アクセスを抽象化するモジュールは、そのケイパビリティのコンテキストが小さくなるなら作ってよい。
+You may split a capability's internals into modules however you like. For example, creating a module that abstracts DB access is fine if it shrinks the context needed for that capability.
 
-その構造を他のケイパビリティに広げない。あるケイパビリティで最適な分割が、別のケイパビリティでも最適とは限らないためである。既存のケイパビリティを手本にするときは、入口の形だけを参考にし、内部構造は対象の機能に合わせて決める。
+Do not propagate that structure to other capabilities. A split that is optimal for one capability may not be optimal for another. When using an existing capability as a reference, follow only its entry point shape and decide the internal structure based on the feature at hand.
 
-## 重複かリユーザブルか
+## Duplicate or Reusable?
 
-似たコードを見つけたら、次の順に判断する。
+When you find similar code, evaluate it in this order:
 
-1. **片方だけが変更されたら不具合になる**なら、リユーザブルにする。税計算や権限判定のように、常に一致している必要があるコードが該当する。
-2. **全体へ一律に適用する技術的な処理**なら、リユーザブルにしてよい。ロギングやミドルウェアが該当する。
-3. **業務上の意味を持たない汎用ヘルパーで、純粋関数である**なら、リユーザブルにしてよい。日付の整形や配列の分割が該当する。
-4. どれにも当てはまらなければ、重複のまま残す。今たまたま似ているだけのコードは、別々の理由で変わっていく。
+1. **If changing only one copy would cause a bug**, extract a reusable. Examples include tax calculation and permission checks that must always stay consistent.
+2. **If it is technical logic applied uniformly across the codebase**, it may be a reusable. Examples include logging and middleware.
+3. **If it is a pure general-purpose helper with no domain meaning**, it may be a reusable. Examples include date formatting and array chunking.
+4. Otherwise, keep it duplicated. Code that merely looks similar today will evolve for different reasons.
 
-登場回数や見た目の類似を、共通化の根拠にしない。偶然似ているコードを共通化すると、1 つの機能の変更が無関係な機能に波及し、読むべき範囲も広がる。
+Never use occurrence count or visual similarity as grounds for sharing. Sharing coincidentally similar code causes changes for one feature to ripple into unrelated features and expands the reading scope.
 
-## リユーザブルの書き方
+## Writing Reusables
 
-リユーザブルは、実装を読まずに使える状態にする。呼び出すたびに実装を読む必要があると、ケイパビリティに局所化したコンテキストが外へ広がる。
+Design reusables so they can be used without reading their implementation. If callers have to read the implementation every time, the context localized inside capabilities leaks outward.
 
-- 型と短い説明だけで、用途、副作用、失敗の仕方がわかるようにする。
-- 汎用ヘルパーは必ず純粋関数にし、ドメインロジックも可能な限り純粋関数にする。
-- DB、ストレージ、外部サービスにアクセスするリユーザブルは、ケイパビリティと同じ形で `reads` と `writes` を宣言する。
-- ケイパビリティの手続きから呼び出され、DB に書き込むリユーザブルは、自分でトランザクションを開始せず、呼び出し元のトランザクションを引数で受け取る。
-- リユーザブル同士の依存は浅く保つ。
-- 特定のケイパビリティのための分岐やフラグを追加しない。必要になったら、その処理をケイパビリティ側へ戻す。
+- Make the purpose, side effects, and failure modes clear from types and a short description alone.
+- Always make general-purpose helpers pure functions, and keep domain logic pure whenever possible.
+- Reusables that access databases, storage, or external services must declare `reads` and `writes` in the same form as capabilities.
+- Reusables called from a capability procedure that write to the DB must not start their own transaction; they should accept the caller's transaction as an argument.
+- Keep dependencies between reusables shallow.
+- Do not add branches or flags for a specific capability. If those become necessary, move that logic back into the capability.
 
-規約によって暗黙に適用されるリユーザブルは、適用結果を静的解析で各ケイパビリティのソースにコメントとして挿入する。実装例の `@matrix:begin` から `@matrix:end` までがこれに当たる。生成されたコメントは手で編集せず、設定や上書き用のコールバックを変更してから再生成する。
+For reusables applied implicitly by convention, insert the applied effects as comments in each capability's source via static analysis (the `@matrix:begin` to `@matrix:end` block in the example above). Never edit generated comments by hand; modify the configuration or override callback and regenerate them.
 
-## 依存の向き
+## Dependency Direction
 
-| 呼び出し元 | 呼び出してよいもの | 呼び出してはいけないもの |
+| Caller | Allowed to Call | Forbidden to Call |
 |---|---|---|
-| アダプタ | ケイパビリティ、認証や入出力に関わるリユーザブル | 他のアダプタ |
-| ケイパビリティ | リユーザブル、DB や外部サービス | 他のケイパビリティ、アダプタ |
-| リユーザブル | 他のリユーザブル、DB や外部サービス | ケイパビリティ、アダプタ |
+| Adapter | Capabilities, reusables related to authentication or I/O | Other adapters |
+| Capability | Reusables, databases and external services | Other capabilities, adapters |
+| Reusable | Other reusables, databases and external services | Capabilities, adapters |
 
-ケイパビリティ同士を直接呼び出すと、一方を理解するために他方も読む必要が生じる。複数の機能にまたがる処理が必要なときは、新しいケイパビリティを作り、必要な手続きをその中に書く。既存のケイパビリティと常に一致すべき部分だけを、リユーザブルに抽出して両方から使う。
+Calling one capability directly from another forces readers to read the other capability to understand the first. When an operation spans multiple features, create a new capability and write the required procedure inside it. Extract only the parts that must always stay consistent with existing capabilities into reusables and call them from both.
 
-イベントを介して連携する場合は、購読側をアダプタとして書き、そこから別のケイパビリティを呼び出す。この結合は呼び出し関係に現れないため、マトリックスで確認する。
+When coordinating through events, write the subscriber as an adapter that invokes another capability. Because this coupling does not appear in direct call graphs, track it in the matrix.
 
-この規則は lint や CI で検査する。エラーメッセージには違反の内容に加えて直し方を書く。エージェントがその場で修正できるようになるためである。
+Enforce these rules in lint or CI. Include both the violation and how to fix it in error messages so an agent can fix violations on the spot.
 
-## マトリックス
+## Matrix
 
-ケイパビリティとリユーザブルの対応関係を、コードから求める。情報源は次のとおりである。
+Derive the mapping between capabilities and reusables from the code using these sources:
 
-- **リユーザブル**：呼び出し関係と規約による適用を、静的解析で調べる。
-- **読み取りと書き込み**：ケイパビリティの `reads` / `writes` に、そのケイパビリティが使うリユーザブルの `reads` / `writes` を合わせる。
-- **イベント**：発行と購読の箇所を、静的解析で調べる。
+- **Reusables**: Static analysis of imports/calls and convention-based implicit application.
+- **Reads and writes**: Combine each capability's `reads` / `writes` with the `reads` / `writes` of the reusables it uses.
+- **Events**: Static analysis of event publication and subscription points.
 
-読み取りと書き込みを SQL の静的解析で調べないのは、動的に組み立てられたクエリを見落とすためである。宣言が正しいことは、テストで実際のアクセスと照合して確認する。
+Do not determine reads and writes via static SQL analysis, as it misses dynamically constructed queries. Instead, verify declarations in tests against actual accesses.
 
-表にすると、次のようになる。
+Represented as a table, the matrix looks like this:
 
-| ケイパビリティ | 認可 | 監査ログ | 税計算 | 読み取り | 書き込み | イベント |
+| Capability | Authz | Audit Log | Tax | Reads | Writes | Events |
 |---|---|---|---|---|---|---|
 | create-order | ✓ | ✓ | ✓ | items | items, orders, audit_logs | |
 | list-orders | ✓ | | | orders | | |
-| ship-order | ✓ | ✓ | | orders | orders, audit_logs | 発行: order-shipped |
-| notify-shipment | ✓ | ✓ | | orders | メール配信サービス, audit_logs | 購読: order-shipped |
+| ship-order | ✓ | ✓ | | orders | orders, audit_logs | publishes: order-shipped |
+| notify-shipment | ✓ | ✓ | | orders | email-service, audit_logs | subscribes: order-shipped |
 
-- 行を見ると、そのケイパビリティが依存しているものがわかる。
-- リユーザブルの列を見ると、変更の影響を受けるケイパビリティがわかる。
-- テーブル、外部サービス、イベントを見ると、呼び出し関係に現れない結合がわかる。
+- Reading a row shows everything that capability depends on.
+- Reading a reusable's column shows which capabilities are affected by changing it.
+- Reading tables, external services, and events reveals coupling that does not appear in direct call relationships.
 
-マトリックスは手で書かない。ファイルに保存するか、必要なときにコードから求めるかは、実装に合わせて決める。保存する場合は、コードと食い違わないことを CI で検査する。
+Never maintain the matrix by hand. Whether to commit it as a file or generate it on demand depends on your setup. If committed, verify in CI that it matches the code.
 
-マトリックスを求める仕組みがないプロジェクトでは、入口の宣言とコード検索で同じ情報を調べる。生成や依存の検査の仕組みがない場合は、作業手順のうち再生成と検査を省略し、省略したことを作業結果の報告に含める。依頼されていないのに仕組みを作らない。
+In projects without matrix generation tooling, gather the same information from entry point declarations and code search. When generation or dependency-checking tooling does not exist, skip the regeneration and check steps in the workflows below and note that they were skipped in your report. Do not build the tooling unless asked.
 
-## テスト
+## Testing
 
-ケイパビリティにはケイパビリティ単位のテストを書き、リユーザブルには別途テストを書く。ケイパビリティのテストは入口から呼び出し、返り値と副作用を検証する。内部モジュールの呼び出し方は検証しない。内部構造を自由に変えられる状態を保つためである。
+Write capability-level tests for capabilities, and separate tests for reusables. Capability tests invoke the capability through its entry point and verify return values and side effects. Do not assert on how internal modules are called, so internal structure remains free to change.
 
-アダプタには、認証、入力の変換、結果の変換を確認するテストを書く。業務上の動作はケイパビリティのテストで検証し、アダプタのテストでは繰り返さない。
+For adapters, write tests that verify authentication, input conversion, and output conversion. Business behavior is verified in capability tests—do not repeat it in adapter tests.
 
-ケイパビリティのテストでは、実行されたクエリと外部への通信を記録し、`reads` / `writes` の宣言と照合する。照合の対象には、使っているリユーザブルの宣言も含める。
+In capability tests, record executed queries and external calls and compare them against the declared `reads` / `writes`, including declarations of the reusables used:
 
-- 宣言にないアクセスがあれば、テストを失敗させる。
-- 宣言したのに一度もアクセスされないものがあれば、不要な宣言か、テストの不足かを確認する。
-- 条件によってアクセス先が変わる場合は、それぞれの経路をテストする。実行されなかった経路の宣言漏れは検出できないためである。
+- Fail the test if any undeclared access occurs.
+- If a declared target is never accessed, check whether the declaration is unnecessary or test coverage is missing.
+- When access targets vary conditionally, test every path, because missing declarations on unexecuted paths cannot be detected.
 
-照合の仕組みがないプロジェクトでは、宣言と実装を読み比べて確認する。
+In projects without access verification tooling, compare declarations against the implementation manually.
 
-外部環境のモックは極力避ける。モックは実装者の思い込みをそのまま再現するため、SQL の誤りや制約違反を検出できない。次の順に、使えるものを選ぶ。
+Avoid mocking external environments whenever possible. Mocks reproduce the implementer's assumptions and fail to catch SQL mistakes or constraint violations. Choose the first viable option in this order:
 
-1. 実際の外部環境を使う。PostgreSQL なら実際の PostgreSQL サーバーに接続する。
-2. 動作する代替品を使う。PGlite、公式のサンドボックスやエミュレータが該当する。
-3. 自作のフェイクサーバーを使う。
-4. モックを使う。上の 3 つが使えない理由をテストに書く。
+1. Use the real external environment (for example, connect to a real PostgreSQL server).
+2. Use a working substitute (such as PGlite, official sandboxes, or emulators).
+3. Use a custom fake server.
+4. Use a mock, and document in the test why the three options above cannot be used.
 
-テスト用の環境に接続し、本番環境には接続しない。
+Always connect to test environments, never production.
 
-- ケイパビリティ 1 つ分のテストを 1 コマンドで実行できるようにする。
-- 並列で実行しても、データが干渉しないようにする。
-- タイムアウトや切断など実環境で起こしにくい障害は、通信の境界で注入する。
+- Make it possible to run the tests for a single capability with one command.
+- Ensure parallel test runs do not interfere with each other's data.
+- Inject faults that are hard to trigger in real environments (such as timeouts or disconnects) at the communication boundary.
 
-## 作業手順
+## Workflows
 
-着手する前に、対象プロジェクトの配置規則、入口の定義方法、テストコマンド、マトリックスの求め方を確認する。プロジェクト固有の規約がある場合はそれに従う。
+Before starting work, check the project's layout conventions, entry point definition style, test commands, and how the matrix is obtained. Follow any project-specific conventions.
 
-### ケイパビリティを追加する
+### Adding a Capability
 
-1. 機能を 1 つのケイパビリティとして定義し、入口の宣言を書く。
-2. 読み書きするテーブルなどに書き込んでいる既存のケイパビリティをマトリックスで調べ、守るべき不変条件を確認する。不変条件は DB 制約で表し、表せないものはリユーザブルにする。
-3. 使えるリユーザブルを、マトリックスまたは型と説明から探す。
-4. 処理を一連の手続きとして書く。
-5. ケイパビリティ単位のテストを書いて実行する。
-6. 必要なアダプタに接続し、アダプタのテストを実行する。
-7. 生成コメントなど、保存している生成物を再生成し、依存の検査を実行する。
+1. Define the feature as a single capability and write its entry point declaration.
+2. Check the matrix for existing capabilities writing to the same tables or resources, and confirm invariants that must be upheld. Express invariants with DB constraints first, and put those that cannot be expressed as constraints into reusables.
+3. Find existing reusables to use via the matrix or by reading their types and descriptions.
+4. Write the logic as a single top-to-bottom procedure.
+5. Write and run capability-level tests.
+6. Connect to the required adapters and run adapter tests.
+7. Regenerate any committed artifacts (such as generated comments) and run dependency checks.
 
-### ケイパビリティを変更する
+### Modifying a Capability
 
-1. 対象のケイパビリティとそのテストを読む。他のケイパビリティは、必要が生じるまで読まない。
-2. 入出力、エラー、権限の宣言が変わる場合は、接続しているアダプタを確認する。
-3. 書き込むデータの形や意味が変わる場合や、書き込み先が増える場合は、同じデータを使うケイパビリティと不変条件をマトリックスから確認する。
-4. 不具合の修正では、同じ誤りを持つ重複コードを検索する。見つけたものは、それぞれの機能で不具合になるかを個別に判断する。
-5. 変更し、アクセス先が変わった場合は `reads` / `writes` を更新して、ケイパビリティ単位のテストを実行する。
-6. 生成コメントなど、保存している生成物を再生成し、依存の検査を実行する。
+1. Read the target capability and its tests. Do not read other capabilities unless needed.
+2. If input, output, errors, or permission declarations change, check the connected adapters.
+3. If the shape or meaning of written data changes, or new write targets are added, check the matrix for other capabilities using that data and verify invariants.
+4. When fixing a bug, search for duplicated code with the same defect and judge for each occurrence whether it is also a bug in that feature.
+5. Apply the changes, update `reads` / `writes` if access targets changed, and run the capability-level tests.
+6. Regenerate any committed artifacts (such as generated comments) and run dependency checks.
 
-### リユーザブルを抽出または変更する
+### Extracting or Modifying a Reusable
 
-1. 抽出する場合は、「重複かリユーザブルか」の基準で必要性を確認する。
-2. 変更する場合は、マトリックスの列で影響するケイパビリティを確認する。
-3. 一部のケイパビリティだけに必要な変更なら、リユーザブルを変えずにケイパビリティ側へ書く。
-4. リユーザブル自身のテストと、影響するケイパビリティのテストを実行する。
-5. 生成コメントなど、保存している生成物を再生成し、依存の検査を実行する。
+1. When extracting, confirm necessity against the "Duplicate or Reusable?" criteria.
+2. When modifying, check the reusable's column in the matrix to identify affected capabilities.
+3. If a change is needed only for specific capabilities, do not modify the reusable; write the logic in those capabilities instead.
+4. Run the reusable's own tests and the tests of affected capabilities.
+5. Regenerate any committed artifacts (such as generated comments) and run dependency checks.
 
-### 既存コードベースから移行する
+### Migrating from an Existing Codebase
 
-1. 一度に全体を移行せず、1 つの機能を選ぶ。
-2. 現在の動作を、外側から呼び出すテストで固定する。
-3. 各レイヤーに散らばった処理を、1 つのケイパビリティに集める。
-4. 共有されていたコードを、重複として取り込むかリユーザブルにするか判断する。
-5. テストが通ることを確認し、使われなくなった旧コードを削除する。
-6. 次の機能に進む。
+1. Pick one feature rather than migrating everything at once.
+2. Pin the current behavior with tests called from the outside.
+3. Gather logic scattered across layers into a single capability.
+4. Decide for each piece of shared code whether to inline it as duplication or make it a reusable.
+5. Verify tests pass and delete the unused legacy code.
+6. Move on to the next feature.
 
-### レビューする
+### Reviewing Code
 
-1. 変更されたケイパビリティまたはリユーザブルと、そのテストを読む。
-2. データの形や意味、リユーザブル、イベントが変わる場合は、影響するケイパビリティをマトリックスで確認する。
-3. 「完了前の確認」の各項目を観点として確認する。
-4. 内部構造が他のケイパビリティと異なることや、偶然似ているコードが重複していることは、それだけでは指摘しない。
+1. Read the changed capability or reusable and its tests.
+2. If data shape/meaning, reusables, or events changed, check affected capabilities in the matrix.
+3. Check against every item in the "Completion Checklist".
+4. Do not flag differing internal structure across capabilities or duplication of coincidentally similar code by itself.
 
-## 完了前の確認
+## Completion Checklist
 
-- ケイパビリティの実装を読めば動作を把握できる。
-- `reads` / `writes` を含む入口の宣言が、実装と一致している。
-- 宣言された権限が共通処理で検証され、対象データに対する認可が手続きの中で確認されている。
-- 同じデータに書き込む他のケイパビリティと、不変条件が一致している。
-- アダプタに業務上の判断が入っていない。
-- 依存の向きが守られている。
-- 共通化したコードは、片方だけ変わると不具合になるもの、一律に適用する技術的な処理、純粋関数の汎用ヘルパーのいずれかである。
-- テストが通り、モックを使った箇所には理由が書かれている。
-- 生成の仕組みがある場合は、生成コメントなど、保存している生成物が最新である。
+- Reading the capability's implementation is enough to understand what it does.
+- Entry point declarations, including `reads` / `writes`, match the implementation.
+- Declared permissions are verified in shared entry point logic, and authorization for target data is verified inside the procedure.
+- Invariants are consistent with other capabilities writing to the same data.
+- No business decisions have leaked into adapters.
+- Dependency direction rules are followed.
+- Every piece of shared code is either logic where changing only one copy causes a bug, uniformly applied technical logic, or a pure general-purpose helper.
+- Tests pass, and any use of mocks has a documented reason.
+- If generation tooling exists, committed generated artifacts (such as generated comments) are up to date.
 
-## 参照ファイル
+## Reference Files
 
-次のファイルは、該当する作業のときにだけ読む。
+Read the following files only when working on the corresponding topic:
 
-| パス | 読むとき |
+| Path | When to Read |
 |---|---|
-| `design/shared-data.md` | 複数のケイパビリティが同じデータを扱い、不変条件、状態遷移、スキーマ変更、イベント連携を検討するとき |
-| `design/implicit-reusables.md` | 規約によるリユーザブルの暗黙の適用や、その上書きを扱うとき |
-| `design/testing.md` | 外部環境の代替品選び、テストの隔離、障害の注入を扱うとき |
-| `setup/capability-entry.md` | 入口の宣言の表し方と、検証、認可、エラーの変換を行う共通処理を決めるとき |
-| `setup/adapters.md` | Web API、CLI、MCP などのアダプタの土台を初めて作るとき |
-| `setup/matrix-generation.md` | マトリックスや生成コメントの仕組みと、`reads` / `writes` を実際のアクセスと照合する仕組みを作るとき |
-| `setup/dependency-rules.md` | 依存の検査を lint や CI に組み込むとき |
-| `setup/migration.md` | 既存コードベースから移行するとき |
-| `examples/typescript/README.md` | TypeScript で動く実装例が必要なとき |
+| `design/shared-data.md` | When multiple capabilities share data and you need to address invariants, state transitions, schema changes, or event coordination. |
+| `design/implicit-reusables.md` | When dealing with convention-based implicit application of reusables or overriding them. |
+| `design/testing.md` | When choosing external environment substitutes, isolating tests, or injecting faults. |
+| `setup/capability-entry.md` | When deciding how to represent entry point declarations and shared entry point logic for validation, authorization, and error conversion. |
+| `setup/adapters.md` | When building the adapter foundation for Web API, CLI, MCP, or other interfaces for the first time. |
+| `setup/matrix-generation.md` | When building matrix generation, generated comments, and verification of `reads` / `writes` against actual accesses. |
+| `setup/dependency-rules.md` | When setting up dependency checks in lint or CI. |
+| `setup/migration.md` | When migrating from an existing codebase. |
+| `examples/typescript/README.md` | When you need a runnable TypeScript implementation example. |

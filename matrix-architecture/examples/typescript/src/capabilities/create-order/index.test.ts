@@ -7,7 +7,7 @@ import { createOrder } from "./index.ts";
 
 const actor = { id: "user-1", permissions: ["order:create"] };
 
-/** 報告される失敗を想定していないテストで使う。報告されたらテストを失敗させる。 */
+/** Used in tests that do not expect reported failures; fails the test if called. */
 const reportUnexpected = (cause: unknown) => {
   throw cause;
 };
@@ -30,7 +30,7 @@ async function setup(item: { price: number; stock: number }) {
   };
 }
 
-test("在庫を減らし、税込の合計額で注文を作成する", async () => {
+test("decrements stock and creates an order with tax-included total", async () => {
   const { db, stock, orders, outcomes } = await setup({ price: 500, stock: 3 });
 
   const result = await createOrder.execute(
@@ -46,7 +46,7 @@ test("在庫を減らし、税込の合計額で注文を作成する", async ()
   assert.deepEqual(await outcomes(), ["OK"]);
 });
 
-test("在庫が足りなければ OUT_OF_STOCK を返し、何も書き込まない", async () => {
+test("returns OUT_OF_STOCK and writes nothing when stock is insufficient", async () => {
   const { db, stock, orders, outcomes } = await setup({ price: 500, stock: 1 });
 
   const result = await createOrder.execute(
@@ -60,7 +60,7 @@ test("在庫が足りなければ OUT_OF_STOCK を返し、何も書き込まな
   assert.deepEqual(await outcomes(), ["OUT_OF_STOCK"]);
 });
 
-test("商品がなければ ITEM_NOT_FOUND を返す", async () => {
+test("returns ITEM_NOT_FOUND when the item does not exist", async () => {
   const { db } = await setup({ price: 500, stock: 1 });
 
   const result = await createOrder.execute(
@@ -71,7 +71,7 @@ test("商品がなければ ITEM_NOT_FOUND を返す", async () => {
   assert.deepEqual(result, { ok: false, error: "ITEM_NOT_FOUND" });
 });
 
-test("権限がなければ FORBIDDEN を返し、何も書き込まない", async () => {
+test("returns FORBIDDEN and writes nothing when actor lacks permission", async () => {
   const { db, stock } = await setup({ price: 500, stock: 3 });
 
   const result = await createOrder.execute(
@@ -83,8 +83,8 @@ test("権限がなければ FORBIDDEN を返し、何も書き込まない", asy
   assert.equal(await stock(), 3);
 });
 
-test("注文の保存に失敗したら、在庫の引き当ても取り消す", async () => {
-  // 税込の合計額が integer の上限を超えるため、在庫を減らした後の INSERT が失敗する
+test("rolls back stock reservation if saving the order fails", async () => {
+  // Tax-included total exceeds 32-bit integer max, so INSERT fails after stock is decremented
   const { db, stock, orders, outcomes } = await setup({ price: 2_000_000_000, stock: 3 });
 
   await assert.rejects(

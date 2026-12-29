@@ -8,13 +8,13 @@ type Connection = Pick<PGlite, "query">;
 const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
 
 /**
- * テストごとに独立した DB を作る。並列に実行してもデータが干渉しない。
- * log を渡すと、execute を通るクエリのアクセス先を記録する。
+ * Creates an isolated DB per test so parallel runs do not interfere with each other.
+ * When `log` is provided, records tables accessed by queries executed through `db`.
  */
 export async function openTestDb(log?: AccessLog): Promise<{
-  /** ケイパビリティに渡す接続。アクセス先を記録する。 */
+  /** Connection passed to the capability; records accessed tables. */
   db: Db;
-  /** テストの準備と検証に使う接続。アクセス先を記録しない。 */
+  /** Connection used for test setup and assertions; does not record accesses. */
   raw: Queryable;
 }> {
   const pg = await PGlite.create();

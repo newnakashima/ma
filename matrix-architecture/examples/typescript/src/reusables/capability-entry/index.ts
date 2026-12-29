@@ -6,7 +6,7 @@ export interface Queryable {
 }
 
 export interface Db extends Queryable {
-  /** fn が例外を投げると、それまでの書き込みを取り消す。 */
+  /** Rolls back prior writes if fn throws an exception. */
   transaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
 }
 
@@ -18,18 +18,18 @@ export interface Actor {
 export interface Context {
   db: Db;
   actor: Actor;
-  /** 呼び出しの結果を変えない失敗を、運用者に伝える。 */
+  /** Reports failures that do not alter the call outcome to operators. */
   reportUnexpected(cause: unknown): void;
 }
 
-/** 入口の共通処理が返すエラー。ケイパビリティごとの宣言には書かない。 */
+/** Errors returned by shared entry point logic. Do not declare per capability. */
 export type CommonError = "FORBIDDEN" | "INVALID_INPUT";
 
 export type Result<T, E extends string> =
   | { ok: true; value: T }
   | { ok: false; error: E | CommonError };
 
-/** 手続きの中で、宣言済みのエラーを伝えるために投げる。 */
+/** Thrown inside a procedure to signal a declared capability error. */
 export class CapabilityError extends Error {
   readonly code: string;
 
@@ -46,7 +46,7 @@ interface Declaration<I extends z.ZodType, O extends z.ZodType, E extends string
   output: O;
   errors: readonly E[];
   permission: string;
-  /** 業務データを変更するか。リユーザブルを経由した変更も含める。 */
+  /** Whether business data is mutated, including via reusables. */
   mutates: boolean;
   reads: readonly string[];
   writes: readonly string[];
@@ -66,13 +66,13 @@ export interface Capability<
 }
 
 /**
- * ケイパビリティを定義する。返り値に手続き本体を含めないため、
- * 権限と入力の検証を迂回して呼び出すことはできない。
+ * Defines a capability. The returned object omits the procedure body,
+ * so callers cannot bypass permission and input validation.
  *
- * execute は、宣言済みのエラーを結果として返し、想定外のエラーを例外として投げる。
- * 業務データを変更すると宣言したケイパビリティには、監査ログを暗黙に適用する。
- * 監査ログに残せなかったときは、失敗を報告し、手続きの結果をそのまま伝える。
- * 書き込みが確定した後に例外を投げると、呼び出し元の再試行で二重に書き込まれるためである。
+ * `execute` returns declared errors as results and throws unexpected errors.
+ * Audit logging is implicitly applied to capabilities declared with `mutates: true`.
+ * If audit logging fails, the failure is reported and the procedure's outcome is preserved,
+ * because throwing after writes commit could cause duplicate writes on caller retries.
  */
 export function defineCapability<
   I extends z.ZodType,

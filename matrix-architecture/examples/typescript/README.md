@@ -1,22 +1,22 @@
-# TypeScript での実装例
+# TypeScript Example
 
-SKILL.md の `create-order` を、実行できる形にした例である。関数名、記法、ライブラリの選択は一例であり、プロジェクトの既存の定義を優先する。
+A runnable implementation of `create-order` from `SKILL.md`. Function names, syntax, and library choices are just one example; prefer your project's existing conventions.
 
-## 読む順序
+## Reading Order
 
-| ファイル | 示していること |
+| File | What It Demonstrates |
 |---|---|
-| `src/capabilities/create-order/index.ts` | 入口の宣言と、上から順に読める手続き |
-| `src/capabilities/create-order/index.test.ts` | 入口から呼び出し、返り値と副作用を確認するテスト |
-| `src/reusables/capability-entry/index.ts` | 権限と入力の検証、エラーの変換、監査ログの暗黙の適用 |
-| `src/adapters/http/index.ts` | 認証と入出力の変換だけを行うアダプタ |
-| `src/test-support/access-log.ts` | `reads` / `writes` の宣言と、実際のアクセスの照合 |
+| `src/capabilities/create-order/index.ts` | Entry point declaration and a top-to-bottom procedure |
+| `src/capabilities/create-order/index.test.ts` | Entry-point tests verifying return values and side effects |
+| `src/reusables/capability-entry/index.ts` | Permission and input validation, error conversion, and implicit audit logging |
+| `src/adapters/http/index.ts` | Thin adapter handling only authentication and I/O conversion |
+| `src/test-support/access-log.ts` | Verifying declared `reads` / `writes` against actual accesses |
 
-`src/reusables/audit/` は暗黙に適用されるリユーザブルの例であり、`src/reusables/tax/` は手続きから明示的に呼び出すリユーザブルの例である。
+`src/reusables/audit/` is an example of an implicitly applied reusable, and `src/reusables/tax/` is an example of a reusable called explicitly from a procedure.
 
-## 実行方法
+## How to Run
 
-Node.js 22.18 以降を使う。このディレクトリを別の場所にコピーしてから実行する。
+Requires Node.js 22.18 or later. Copy this directory to another location before running:
 
 ```bash
 npm install
@@ -24,14 +24,14 @@ npm run typecheck
 npm test
 ```
 
-ケイパビリティ 1 つ分のテストは、次のコマンドで実行する。
+Run tests for a single capability with:
 
 ```bash
 node --test src/capabilities/create-order/index.test.ts
 ```
 
-## 含めていないもの
+## What Is Not Included
 
-- **マトリックスの生成**：`create-order` の冒頭にあるコメントは、生成結果の見本である。
-- **起動処理**：本番の DB への接続と、HTTP サーバーの起動は含めていない。`createHttpHandler` に接続と認証の処理を渡して使う。
-- **同時実行のテスト**：テストで使う PGlite は接続が 1 つのため、`FOR UPDATE` による競合の防止は確認していない。複数の接続を扱える PostgreSQL で確認する。
+- **Matrix generation**: The comment block at the top of `create-order` is a sample of generated output.
+- **Bootstrap code**: Connecting to a production DB and starting an HTTP server are omitted. Pass the DB connection and authentication function to `createHttpHandler`.
+- **Concurrency tests**: Because PGlite uses a single connection, contention prevention via `FOR UPDATE` is not verified here. Verify it against a PostgreSQL instance supporting multiple connections.

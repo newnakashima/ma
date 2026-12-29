@@ -1,83 +1,83 @@
-# テストの環境、隔離、障害の注入
+# Test Environments, Isolation, and Fault Injection
 
-## 目次
+## Contents
 
-- 外部環境の選び方
-- フェイクサーバー
-- 前提データ
-- 隔離
-- ケイパビリティのテストで確認すること
-- 障害の注入
-- モックを使う場合
+- Choosing External Environments
+- Fake Servers
+- Prerequisite Data
+- Isolation
+- What to Verify in Capability Tests
+- Fault Injection
+- When Using Mocks
 
-## 外部環境の選び方
+## Choosing External Environments
 
-代替品を選ぶときは、本物と違う点を調べ、その違いが対象のケイパビリティに影響するかを確認する。影響する場合は、その部分だけ本物を使う。
+When picking a substitute, inspect how it differs from the real environment and check whether those differences affect the capability under test. Where they do, use the real environment for that part.
 
-| 対象 | 候補 | 代替品で確認できないことの例 |
+| Target | Candidates | Examples of What Substitutes Cannot Verify |
 |---|---|---|
-| RDB | 本番と同じ製品と版のサーバー、または組み込みで動く互換品 | PGlite は接続が 1 つのため、ロックの競合や同時実行を確認できない |
-| ストレージ、キュー | 互換サーバーや公式のエミュレータ | 権限の設定、配信の遅延や重複 |
-| 決済などの外部サービス | 公式のサンドボックス | 本番だけで起こる審査や制限 |
-| メール | 受信内容を確認できるテスト用のサーバー | 実際に届くかどうか |
-| 代替品がない外部サービス | 自作のフェイクサーバー | 記録していない応答 |
+| RDB | A server matching the production product and version, or an embedded compatible engine | PGlite has only one connection, so it cannot verify lock contention or concurrency |
+| Storage, queues | Compatible servers or official emulators | Permission configurations, delivery delays, or duplicates |
+| External services (e.g., payments) | Official sandboxes | Reviews or limits that occur only in production |
+| Email | A test server where received messages can be inspected | Whether messages actually reach external recipients |
+| External services without substitutes | A custom fake server | Responses that have not been recorded |
 
-別の製品で代用しない。PostgreSQL の代わりに SQLite を使うと、型、制約、ロックの動作が変わり、SQL の誤りを検出できない。
+Do not substitute a different product. Using SQLite in place of PostgreSQL changes types, constraints, and locking behavior, hiding SQL errors.
 
-現在時刻や乱数は外部環境に当たらないため、固定した値を渡してよい。
+Current time and random values are not external environments, so fixed values may be injected.
 
-## フェイクサーバー
+## Fake Servers
 
-- 通信の境界で置き換える。HTTP の API なら HTTP サーバーとして作り、接続先だけを変える。ケイパビリティが使うクライアントのコードは、本番と同じものを動かす。
-- 応答は、本物から記録した内容をもとに作る。資料だけから作ると、モックと同じく思い込みが入る。
-- 本物に接続できるなら、同じテストを定期的に本物にも実行し、応答の違いを検出する。
+- Replace at the communication boundary. For an HTTP API, build an HTTP server and swap only the base URL so the capability runs the exact same client code as in production.
+- Base responses on recordings from the real service. Writing responses from documentation alone embeds assumptions just like mocks do.
+- If you can connect to the real service, periodically run the same tests against it to detect response drift.
 
-## 前提データ
+## Prerequisite Data
 
-前提データは、テストの中で直接作る。別のケイパビリティを呼び出して作ると、そのケイパビリティの変更でテストが壊れ、読む範囲も広がる。
+Create prerequisite data directly inside the test. Calling another capability to set up data makes the test fragile to changes in that capability and widens the reading scope.
 
-- テストの結果に関係する値だけをテストに書き、残りは補助関数の既定値に任せる。
-- 直接作ったデータは、実際には起こらない状態になりうる。DB の制約は外さず、制約で防げる誤りを検出させる。
-- 複数のケイパビリティにまたがる不変条件のテストは例外とし、すべての操作を入口から呼び出す。
+- Specify only the values relevant to the test outcome and let helper defaults fill in the rest.
+- Directly inserted data can represent impossible states; keep DB constraints enabled so invalid setup data is caught.
+- Cross-capability invariant tests are the exception: invoke every operation through its entry point.
 
-## 隔離
+## Isolation
 
-テストごとに、データが混ざらない範囲を割り当てる。
+Assign each test a scope where data cannot collide:
 
-| 方法 | 向いている場合 | 注意点 |
+| Approach | Best Suited For | Caveats |
 |---|---|---|
-| テストごとに DB やスキーマを作る | 起動が速い互換品や、雛形から複製できる場合 | 作成にかかる時間を測る |
-| 並列に動く単位ごとに DB を作り、テストの前に消去する | 作成に時間がかかる場合 | 同じ DB を使うテストは順に実行する |
-| テストごとに一意の ID を使う | 共有のサンドボックスなど、環境を分けられない場合 | 全件を数える検証は使えない |
+| Create a DB or schema per test | Fast-starting compatible engines or template-based DB cloning | Measure creation overhead |
+| Create a DB per parallel worker and clear it before each test | Environments where DB creation is slow | Tests sharing a DB must run sequentially |
+| Use unique IDs per test | Shared sandboxes or environments that cannot be split | Assertions counting all rows cannot be used |
 
-テスト全体を 1 つのトランザクションで囲み、最後に取り消す方法は、原則として使わない。ケイパビリティが自分でトランザクションを扱うため、確定や取り消しの動作が本番と変わる。確定時に検査される制約も確認できない。
+As a rule, do not wrap an entire test in a transaction and roll it back at the end. Capabilities manage their own transactions, so commit/rollback behavior diverges from production and deferred constraints checked at commit time are not verified.
 
-## ケイパビリティのテストで確認すること
+## What to Verify in Capability Tests
 
-- 成功したときの返り値と、書き込まれた内容を確認する。
-- 宣言したエラーは、それぞれ 1 回以上発生させる。発生させられないエラーは、宣言から外せるかを検討する。
-- 権限がない場合と、他人のデータを指定した場合に、拒否されることを確認する。
-- 途中で失敗した場合に、それまでの書き込みが残らないことを確認する。
-- 同時に実行されうる場合は、2 つの呼び出しを並行させ、不変条件が保たれることを確認する。複数の接続を扱える環境で行う。
+- Return values and persisted state on success.
+- Every declared error at least once. If an error cannot be triggered, consider removing it from the declaration.
+- Rejection when the caller lacks permission or targets another user's data.
+- Rollback of earlier writes when a failure occurs partway through.
+- Preservation of invariants under concurrent execution when operations can overlap (run against an environment supporting multiple connections).
 
-## 障害の注入
+## Fault Injection
 
-障害は、通信の境界で起こす。クライアントのコードを差し替えると、再試行や切断後の処理が実行されない。
+Inject faults at the communication boundary. Swapping out client code bypasses retry logic and disconnect handling.
 
-| 障害 | 起こし方 | 確認すること |
+| Fault | How to Trigger | What to Verify |
 |---|---|---|
-| 接続できない | 使われていないポートに接続する | 書き込みが残らない |
-| 応答が遅い | 間に置いたプロキシやフェイクサーバーで遅らせる | 決めた時間で打ち切る |
-| 処理された後に応答が失われる | フェイクサーバーで処理を終えてから切断する | 再試行しても二重に処理されない |
-| 途中の書き込みが失敗する | 制約に違反する前提データを使う | それまでの書き込みが取り消される |
+| Connection failure | Connect to an unused port | No writes persist |
+| Slow response | Add delay in an intermediate proxy or fake server | Times out within the configured limit |
+| Response lost after processing | Complete processing in the fake server, then drop the connection | Retries do not double-process |
+| Write failure partway through | Use prerequisite data that violates a constraint | Earlier writes are rolled back |
 
-3 番目の障害は見落としやすい。呼び出し元からは失敗に見えるが、相手側では処理が完了している。決済や送信のように取り消せない処理では、必ず確認する。
+The third fault is easy to overlook: the caller sees a failure, yet the remote side completed the work. Always test this for irreversible operations such as payments or message delivery.
 
-## モックを使う場合
+## When Using Mocks
 
-本物、代替品、フェイクサーバーのどれも使えない理由を、テストのそばに書く。モックで確認できていないことも書き、別の手段で確認する方法があれば示す。
+When none of a real environment, substitute, or fake server can be used, document the reason next to the test. Also state what the mock fails to verify and how it will be verified instead.
 
 ```ts
-// モックを使う理由: 印刷機の制御 API は社内の実機でしか動かず、応答の記録も許可されていない。
-// 確認できていないこと: 実機のエラーコードとの対応。リリース前に実機で確認する。
+// Reason for mock: The printer control API only runs on on-premise hardware, and recording responses is not permitted.
+// Not verified: Mapping to actual hardware error codes. Verified on real hardware before release.
 ```

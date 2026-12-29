@@ -13,8 +13,8 @@ interface PlanNode {
 }
 
 /**
- * 実行されたクエリのアクセス先を集め、reads / writes の宣言と照合する。
- * SQL の文字列を解析せず、DB の実行計画から実際のテーブル名を得る。
+ * Collects actual tables accessed by executed queries and verifies them against `reads` / `writes` declarations.
+ * Obtains table names from DB query execution plans instead of parsing SQL strings.
  */
 export class AccessLog {
   readonly reads = new Set<string>();
@@ -25,8 +25,8 @@ export class AccessLog {
   }
 
   /**
-   * target は更新または削除の対象。対象の行を探すための読み取りは記録しない。
-   * 更新文のサブクエリが対象と同じテーブルを読む場合は、区別できず記録から漏れる。
+   * `target` is the table being updated or deleted; reads solely to locate target rows are ignored.
+   * If a subquery in an UPDATE reads the same table as the target, it cannot be distinguished and is not recorded.
    */
   #visit(node: PlanNode, target?: string): void {
     const table = node["Relation Name"];
@@ -39,10 +39,10 @@ export class AccessLog {
     node.Plans?.forEach((child) => this.#visit(child, target));
   }
 
-  /** ケイパビリティと、それが使うリユーザブルの宣言を渡す。 */
+  /** Pass the capability along with the declarations of reusables it uses. */
   assertMatches(capability: Declared & { mutates: boolean }, ...reusables: Declared[]): void {
     if (!capability.mutates) {
-      assert.deepEqual([...this.writes], [], "変更しない宣言なのに書き込みがある。mutates を直す");
+      assert.deepEqual([...this.writes], [], "Writes occurred despite mutates being false. Fix mutates.");
     }
 
     const declarations = [capability, ...reusables];
@@ -53,12 +53,12 @@ export class AccessLog {
       ...[...this.reads].filter((t) => !reads.has(t)).map((t) => `reads: ${t}`),
       ...[...this.writes].filter((t) => !writes.has(t)).map((t) => `writes: ${t}`),
     ];
-    assert.deepEqual(undeclared, [], "宣言にないアクセスがある。入口の宣言に追加する");
+    assert.deepEqual(undeclared, [], "Undeclared data access detected. Add it to the entry point declaration.");
 
     const unused = [
       ...[...reads].filter((t) => !this.reads.has(t)).map((t) => `reads: ${t}`),
       ...[...writes].filter((t) => !this.writes.has(t)).map((t) => `writes: ${t}`),
     ];
-    assert.deepEqual(unused, [], "一度もアクセスされない宣言がある。宣言を消すか、テストを足す");
+    assert.deepEqual(unused, [], "Declared data access was never exercised. Remove the declaration or add a test.");
   }
 }
