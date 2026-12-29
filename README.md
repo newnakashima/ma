@@ -2,11 +2,11 @@
 
 English | [日本語](README.ja.md)
 
-Matrix Architecture is a way of structuring code that assumes AI agents will read and write it. Code is divided into vertical slices by feature instead of technical layers, so that the context needed for one change stays within one slice.
+Matrix Architecture is a way of structuring code that assumes AI agents will read and write it. Code is divided into vertical slices by feature instead of by technical layer, so that the context needed for one change stays within one slice.
 
 The name comes from its two axes: vertical capabilities crossed by horizontal reusables.
 
-This repository contains an [Agent Skill](https://code.claude.com/docs/en/skills) that guides Claude Code in designing, implementing, migrating, and reviewing code with this architecture. The skill's documents and the comments in the example are written in Japanese.
+This repository contains an [Agent Skill](https://code.claude.com/docs/en/skills) that guides Claude Code in designing, implementing, migrating, and reviewing code with this architecture. The skill documentation and the comments in the example are written in Japanese.
 
 ## Concepts
 
@@ -20,13 +20,13 @@ This repository contains an [Agent Skill](https://code.claude.com/docs/en/skills
 - **Minimize what an agent has to read.** When a decision about splitting modules or adding an abstraction is unclear, ask whether it reduces the files and lines an agent must read to change the capability.
 - **Write each capability as one procedure.** Reading its implementation from top to bottom should be enough to understand what it does.
 - **Standardize only the entry point.** Every capability declares its name, description, input, output, errors, required permission, and the data it reads and writes. Its internal structure is free to differ from the others.
-- **Keep duplication unless there is a reason to share.** Extract a reusable when changing only one copy would cause a bug. Technical processing applied uniformly and pure general-purpose helpers may also be shared. Similar appearance alone is not a reason.
+- **Keep duplication unless there is a reason to share.** Extract a reusable when changing only one copy would cause a bug. Technical logic applied uniformly across the codebase and pure general-purpose helpers may also be shared. Looking similar alone is not a reason to share.
 - **Do not call one capability from another.** Adapters call capabilities, and capabilities call reusables.
 - **Test from the entry point.** Verify return values and side effects against real external environments or working substitutes, and avoid mocks wherever possible.
 
 ## Trade-off
 
-Localizing the context of code makes coupling through data harder to see in the code structure. A database change can cause inconsistencies between capabilities that never call each other. How to detect and migrate such changes depends on your toolchain.
+Localizing the context of code makes coupling through data harder to see in the code structure. A database change can cause inconsistencies between capabilities that never call each other. How to detect these inconsistencies and handle migrations depends on your toolchain.
 
 ## Installation
 
@@ -52,7 +52,7 @@ You can also invoke it directly with `/matrix-architecture`.
 
 ## Contents
 
-- [`matrix-architecture/SKILL.md`](matrix-architecture/SKILL.md): the design rules, work procedures, and completion checklist
+- [`matrix-architecture/SKILL.md`](matrix-architecture/SKILL.md): the design rules, workflows, and completion checklist
 - [`matrix-architecture/design/`](matrix-architecture/design/): shared data, implicitly applied reusables, and testing
-- [`matrix-architecture/setup/`](matrix-architecture/setup/): entry points, adapters, matrix generation, dependency checks, and migration
+- [`matrix-architecture/setup/`](matrix-architecture/setup/): entry point declarations, adapters, matrix generation, dependency checks, and migration
 - [`matrix-architecture/examples/typescript/`](matrix-architecture/examples/typescript/): a runnable TypeScript example of `create-order`
