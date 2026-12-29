@@ -16,6 +16,7 @@ export const createOrder = defineCapability({
   output: z.object({ orderId: z.int(), total: z.int() }),
   errors: ["ITEM_NOT_FOUND", "OUT_OF_STOCK"],
   permission: "order:create",
+  mutates: true,
   reads: ["items"],
   writes: ["items", "orders"],
   async run(input, { db, actor }) {

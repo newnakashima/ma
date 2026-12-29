@@ -18,6 +18,8 @@ export interface Actor {
 export interface Context {
   db: Db;
   actor: Actor;
+  /** 呼び出しの結果を変えない失敗を、運用者に伝える。 */
+  reportUnexpected(cause: unknown): void;
 }
 
 /** 入口の共通処理が返すエラー。ケイパビリティごとの宣言には書かない。 */
@@ -44,6 +46,8 @@ interface Declaration<I extends z.ZodType, O extends z.ZodType, E extends string
   output: O;
   errors: readonly E[];
   permission: string;
+  /** 業務データを変更するか。リユーザブルを経由した変更も含める。 */
+  mutates: boolean;
   reads: readonly string[];
   writes: readonly string[];
 }
@@ -66,14 +70,16 @@ export interface Capability<
  * 権限と入力の検証を迂回して呼び出すことはできない。
  *
  * execute は、宣言済みのエラーを結果として返し、想定外のエラーを例外として投げる。
- * 書き込みを宣言したケイパビリティには、監査ログを暗黙に適用する。
+ * 業務データを変更すると宣言したケイパビリティには、監査ログを暗黙に適用する。
+ * 監査ログに残せなかったときは、失敗を報告し、手続きの結果をそのまま伝える。
+ * 書き込みが確定した後に例外を投げると、呼び出し元の再試行で二重に書き込まれるためである。
  */
 export function defineCapability<
   I extends z.ZodType,
   O extends z.ZodType,
   const E extends string,
 >({ run, ...declaration }: Definition<I, O, E>): Capability<I, O, E> {
-  const { name, input, output, errors, permission, writes } = declaration;
+  const { name, input, output, errors, permission, mutates } = declaration;
 
   async function check(
     rawInput: unknown,
@@ -100,8 +106,10 @@ export function defineCapability<
     ...declaration,
     async execute(rawInput, ctx) {
       const record = (outcome: string) =>
-        writes.length > 0
-          ? audit.record(ctx.db, { capability: name, actorId: ctx.actor.id, outcome })
+        mutates
+          ? audit
+              .record(ctx.db, { capability: name, actorId: ctx.actor.id, outcome })
+              .catch((cause: unknown) => ctx.reportUnexpected(cause))
           : undefined;
 
       let result: Result<z.output<O>, E>;
