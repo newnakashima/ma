@@ -307,7 +307,7 @@ export const createOrder = defineCapability({
 
 ## 参照ファイル
 
-以下は仮のパスであり、ファイルはまだ作成されていない。存在しない場合は、この SKILL.md の内容だけで作業を進める。存在する場合は、該当する作業のときにだけ読む。
+次のファイルは、該当する作業のときにだけ読む。
 
 | パス | 読むとき |
 |---|---|
@@ -319,4 +319,4 @@ export const createOrder = defineCapability({
 | `setup/matrix-generation.md` | マトリックスや生成コメントの仕組みと、`reads` / `writes` を実際のアクセスと照合する仕組みを作るとき |
 | `setup/dependency-rules.md` | 依存の検査を lint や CI に組み込むとき |
 | `setup/migration.md` | 既存コードベースから移行するとき |
-| `examples/typescript/` | TypeScript で動く実装例が必要なとき |
+| `examples/typescript/README.md` | TypeScript で動く実装例が必要なとき |
