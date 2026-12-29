@@ -1,62 +1,62 @@
-# アダプタの土台を作る
+# Building the Adapter Foundation
 
-土台とは、ケイパビリティの宣言をもとに、特定のインターフェースからの起動を受け付ける共通のコードを指す。インターフェースごとに 1 度だけ作る。土台ができた後は、ケイパビリティを追加するたびに対応を 1 つ登録するだけで済む状態を目指す。
+An adapter foundation is the shared code that accepts invocations from a specific interface based on capability declarations. Build it once per interface. Once in place, adding a new capability should only require registering one mapping.
 
-## 土台が担うこと
+## What the Foundation Handles
 
-1. 起動した相手を認証し、実行者を作る。
-2. 受け取った内容を、ケイパビリティの入力に変換する。
-3. ケイパビリティを呼び出す。
-4. 結果またはエラーを、インターフェースの形式に変換する。
-5. 想定外のエラーを記録し、詳細を隠して返す。
+1. Authenticate the caller and construct an actor.
+2. Convert the incoming payload into capability input.
+3. Invoke the capability.
+4. Convert the result or error into the interface's format.
+5. Log unexpected errors and return a response that hides internal details.
 
-入力の検証と権限の確認は、入口の共通処理に任せる。アダプタにも書くと、一方だけが変更されて食い違う。
+Leave input validation and permission checks to shared entry point logic. Duplicating them in adapters leads to drift when only one side is updated.
 
-## インターフェースごとの違い
+## Differences Across Interfaces
 
-| インターフェース | 実行者の作り方 | エラーの表し方 | 注意点 |
+| Interface | How to Build the Actor | How to Represent Errors | Caveats |
 |---|---|---|---|
-| Web API | セッションやトークンから作る | ステータスと本文 | 認証の失敗と権限の不足を区別する |
-| CLI | 実行した利用者の認証情報から作る | 終了コードと標準エラー出力 | 結果だけを標準出力に書く |
-| MCP | 接続の認証情報から作る | ツールの実行結果のエラー | 説明と入力スキーマがそのままモデルに渡る |
-| 定期ジョブ | 専用の実行者を使う | 失敗の記録と通知 | 前回の実行と重なる場合の扱いを決める |
-| Webhook | 署名を検証し、送信元を表す実行者を使う | 送信元が再送を判断できる応答 | 同じ通知が 2 回届く |
-| イベント購読 | 専用の実行者、または元の利用者を使う | 再試行または隔離 | 同じイベントが 2 回届く |
+| Web API | From session or token | Status code and body | Distinguish authentication failure from insufficient permissions |
+| CLI | From the invoking user's credentials | Exit code and stderr | Write only the result to stdout |
+| MCP | From connection credentials | Tool execution error result | Description and input schema are passed directly to the model |
+| Scheduled job | Use a dedicated actor | Error logging and alerting | Decide how to handle overlaps with the previous run |
+| Webhook | Verify the signature and use an actor representing the sender | Response letting the sender decide whether to retry | Duplicate deliveries will occur |
+| Event subscriber | Use a dedicated actor or the original user | Retry or quarantine (dead-letter) | Duplicate events will occur |
 
-MCP では、宣言の説明が、モデルがツールを選ぶ手がかりになる。何をするかに加えて、どのようなときに使うかがわかる説明を、ケイパビリティの宣言に書く。業務データを変更するかどうかも宣言からわかるため、読み取り専用の表示もそこから作れる。
+For MCP, the declared description helps the model choose tools. Include not only what the capability does, but also when to use it. Since mutating business data is declared as well, read-only annotations can be derived from it automatically.
 
-## 入力と出力の変換
+## Input and Output Conversion
 
-外部に見せる形がケイパビリティの入出力と同じなら、宣言から自動で対応させる。対応を手で書くのは、次のような場合に限る。
+If the external shape matches the capability's input and output, map them automatically from the declaration. Write manual mappings only when:
 
-- 値の置き場所が分かれている場合が該当する。URL の一部、クエリ、本文から入力を組み立てる。
-- 公開済みの API の互換性を保つ場合が該当する。古い項目名や形式からの変換はアダプタに置き、ケイパビリティには新しい形だけを渡す。
-- 表示のための整形が必要な場合が該当する。通貨や日付の表記はアダプタで決める。
+- Values come from multiple places (for example, assembling input from URL path parameters, query strings, and request body).
+- Maintaining compatibility for a published API (keep conversion from legacy field names or formats in the adapter and pass only the new shape to the capability).
+- Presentation formatting is required (format currencies, dates, etc., in the adapter).
 
-## エラーの変換
+## Error Conversion
 
-エラーと表し方の対応は、インターフェースごとに 1 か所にまとめる。対応が決められていないエラーにも既定の表し方を用意し、ケイパビリティにエラーを追加しただけで想定外のエラーに見えることを防ぐ。
+Keep the mapping from errors to interface representations in one place per interface. Provide a default mapping for unmapped errors so adding a new error to a capability does not make it look like an unexpected error.
 
-## 呼び出すケイパビリティの数
+## Number of Capabilities per Invocation
 
-1 回の起動で呼び出すケイパビリティは、原則として 1 つにする。
+Invoke at most one capability per trigger as a rule:
 
-- 一方の結果によって、他方を呼び出すかどうかや、その入力が決まる場合は、業務上の判断が含まれている。1 つのケイパビリティにまとめる。
-- 1 つの画面に必要な、互いに独立した読み取りを並べるだけなら、複数を呼び出してよい。
+- If calling a second capability or computing its input depends on the first capability's result, that is a business decision—combine them into one capability.
+- You may invoke multiple independent read-only capabilities when simply assembling data for a single screen.
 
-## 業務上の判断が混ざる兆候
+## Signs of Leaking Business Decisions
 
-次のコードがアダプタに現れたら、ケイパビリティへ移す。
+Move the following out of adapters and into capabilities:
 
-- DB や外部サービスに直接アクセスしている。認証に必要なものは除く。
-- 入力の値や実行者の属性によって、呼び出すケイパビリティを変えている。
-- 結果の値を計算し直している。
-- 特定のインターフェースだけで、入力の既定値や上限を決めている。
+- Direct access to databases or external services (other than what is required for authentication).
+- Choosing which capability to call based on input values or actor attributes.
+- Recalculating result values.
+- Defining input defaults or limits only for a specific interface.
 
-「別のインターフェースから呼び出したときも、同じ動作が必要か」を確認すると判断しやすい。必要なら、アダプタに置くべきではない。
+A useful test is: "Would another interface calling this operation need the same behavior?" If yes, it does not belong in the adapter.
 
-## テスト
+## Testing
 
-土台のテストでは、認証の失敗、入力の変換、宣言されたエラー、想定外のエラーを、それぞれ確認する。想定外のエラーでは、詳細が応答に含まれないことも確認する。
+In foundation tests, verify authentication failure, input conversion, declared errors, and unexpected errors—including verifying that unexpected errors do not leak internal details in the response.
 
-個々のケイパビリティとの接続は、対応を手で書いた場合だけ、その変換を確認する。
+For individual capability wiring, test conversion only when a manual mapping was written.

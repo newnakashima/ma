@@ -1,79 +1,79 @@
-# 入口の宣言と共通処理を決める
+# Designing Entry Point Declarations and Shared Logic
 
-ケイパビリティをどのような形で定義するかは、言語とプロジェクトに合わせて決める。この文書では、どの形を選んでも保つべき性質と、決める必要のある事項を説明する。TypeScript での一例は `examples/typescript/src/reusables/capability-entry/index.ts` にある。
+How capabilities are defined depends on the language and project. This document describes the properties to preserve regardless of form, and the decisions you need to make. See `examples/typescript/src/reusables/capability-entry/index.ts` for a TypeScript example.
 
-## 目次
+## Contents
 
-- 保つべき性質
-- 宣言の表し方
-- 共通処理の順序
-- 権限と実行者
-- エラー
-- 外部環境の渡し方
-- 導入の順序
+- Properties to Preserve
+- Ways to Express Declarations
+- Order of Shared Processing
+- Permissions and Actors
+- Errors
+- Passing External Environments
+- Rollout Order
 
-## 保つべき性質
+## Properties to Preserve
 
-1. **宣言を手続きのそばで読める。** 宣言が別の場所にあると、1 つの機能を理解するために読むファイルが増える。
-2. **手続きを実行せずに宣言を取得できる。** アダプタとマトリックスは、宣言を一覧にして使う。読み込むだけで DB への接続などが起きないようにする。
-3. **共通処理を迂回できない。** 検証を通らずに手続きを呼び出す方法を、外部に公開しない。
-4. **宣言と実装の食い違いを検出できる。** 宣言していないエラーや、宣言した出力に合わない返り値が、型検査、実行時の検証、テストのいずれかで見つかる。
-5. **呼び出し元の種類を知らない。** HTTP のステータスやコマンドの終了コードを、宣言や手続きに持ち込まない。
+1. **Declarations are readable next to the procedure.** Putting declarations elsewhere increases the number of files needed to understand a feature.
+2. **Declarations can be inspected without running the procedure.** Adapters and matrix generators enumerate declarations; importing them must not connect to databases or trigger side effects.
+3. **Shared entry point logic cannot be bypassed.** Do not expose a way for external callers to run the procedure without going through validation.
+4. **Mismatches between declarations and implementation are detectable.** Undeclared errors or return values not matching the declared output should be caught by type checking, runtime validation, or tests.
+5. **Unaware of caller types.** Do not bring HTTP status codes or CLI exit codes into declarations or procedures.
 
-## 宣言の表し方
+## Ways to Express Declarations
 
-| 表し方 | 向いている場合 | 注意点 |
+| Form | Best Suited For | Caveats |
 |---|---|---|
-| 関数に宣言と手続きを渡す | 型推論が強い言語 | 手続き本体が別に公開されていないことを確認する |
-| クラスやインターフェース | 依存の注入をフレームワークが担うプロジェクト | 継承で動作を共有すると、親クラスも読む必要が生じる |
-| デコレータやアノテーション | 既存のフレームワークが採用している場合 | 直接呼び出しても検証が働くことを確認する |
-| スキーマ定義のファイル | 複数の言語で入出力を共有する場合 | 宣言と手続きが離れるため、対応関係を検査する |
+| Pass declaration and procedure to a function | Languages with strong type inference | Ensure the procedure body is not exported separately |
+| Classes and interfaces | Projects where a framework handles dependency injection | Sharing behavior via inheritance forces readers to inspect parent classes |
+| Decorators or annotations | Projects using frameworks built around them | Verify that validation still runs on direct calls |
+| External schema definition files | Projects sharing I/O across multiple languages | Declarations and procedures are separated, so validate their correspondence |
 
-既存のフレームワークに同じ役割の仕組みがあれば、それを使う。新しい仕組みを作るのは、保つべき性質を満たせない場合に限る。
+If an existing framework already provides an equivalent mechanism, use it. Build a new mechanism only when the existing one cannot preserve the properties above.
 
-## 共通処理の順序
+## Order of Shared Processing
 
-権限の確認と入力の検証は、手続きを実行する前に行う。権限を先に確認し、権限のない相手に、入力の誤りの詳細を伝えないようにする。
+Check permissions and validate input before running the procedure. Check permissions first so unauthorized callers do not receive detailed input validation feedback.
 
-## 権限と実行者
+## Permissions and Actors
 
-- 権限の宣言を省略できないようにする。誰でも呼び出せるケイパビリティは、そのことを明示する値を宣言する。省略を許すと、書き忘れと意図した公開を区別できない。
-- 実行者には、識別子、種類、持っている権限を含める。認証の方法など、アダプタに固有の情報は含めない。
-- 定期ジョブなど利用者がいない起動でも、専用の実行者を渡す。検証を飛ばす特別な経路は作らず、必要な権限だけを持たせる。
-- 利用者の操作をきっかけに後から実行する処理では、元の利用者として実行するか、システムとして実行するかを決める。元の利用者として実行する場合は、実行する時点の権限を確認する。
+- Make permission declarations mandatory. Capabilities callable by anyone should declare an explicit public value. Allowing omission makes it impossible to tell an oversight from an intentional public endpoint.
+- Include the actor's identifier, type, and permissions. Exclude adapter-specific details such as authentication mechanism.
+- Even for userless triggers such as scheduled jobs, pass a dedicated actor with only the required permissions instead of creating a bypass path.
+- For asynchronous work triggered by a user action, decide whether it runs as the original user or as a system actor. When running as the original user, verify their permissions at execution time.
 
-宣言された権限は「この操作を呼び出してよいか」を表す。「このデータを扱ってよいか」は手続きの中で確認する。データを取得する条件に実行者を含めると、確認の漏れを防ぎやすい。
+Declared permissions answer "May this actor invoke this operation?". Check "May this actor access this specific data?" inside the procedure. Including the actor in query predicates helps prevent missing checks:
 
 ```sql
 SELECT id, total FROM orders WHERE id = $1 AND user_id = $2
 ```
 
-他人のデータを指定されたときに、「存在しない」と「権限がない」のどちらを返すかは、プロジェクトで統一する。存在を知られたくないデータでは「存在しない」を返す。
+Standardize across the project whether accessing another user's data returns "not found" or "forbidden". Return "not found" when you do not want to reveal whether the record exists.
 
-## エラー
+## Errors
 
-エラーを 3 種類に分ける。
+Divide errors into three categories:
 
-| 種類 | 例 | 扱い |
+| Category | Examples | Handling |
 |---|---|---|
-| ケイパビリティのエラー | 在庫不足 | 入口で宣言し、結果として返す |
-| 共通のエラー | 権限がない、入力が不正 | 共通処理が返す。ケイパビリティごとには宣言しない |
-| 想定外のエラー | DB の切断、実装の誤り | 記録し、詳細を呼び出し元に見せない |
+| Capability errors | Out of stock | Declare at the entry point and return as a result |
+| Common errors | Forbidden, invalid input | Returned by shared entry point logic; do not declare per capability |
+| Unexpected errors | DB disconnect, implementation bugs | Log and hide internal details from the caller |
 
-宣言していないエラーが手続きから出た場合は、想定外のエラーとして扱う。宣言済みのエラーのように返すと、宣言の漏れに気づけない。
+Treat any undeclared error raised from a procedure as an unexpected error. Returning it like a declared error hides missing declarations.
 
-手続きの中でエラーを例外と返り値のどちらで表してもよい。どちらの場合も、途中で失敗したときに書き込みが取り消されることをテストで確認する。
+Inside a procedure, errors may be represented as exceptions or return values. Either way, verify in tests that writes are rolled back when a failure occurs partway through.
 
-## 外部環境の渡し方
+## Passing External Environments
 
-DB の接続や外部サービスのクライアントは、手続きの外から渡す。テストで接続先を変えることと、アクセス先を記録して `reads` / `writes` の宣言と照合することに必要なためである。
+Pass DB connections and external service clients into the procedure from the outside. This is required both to point tests at test environments and to record accesses for verification against `reads` / `writes`.
 
-`reads` と `writes` に書く名前は、プロジェクトで揃える。テーブル名はそのまま使い、テーブル以外は種類がわかる名前にする。同じ対象に複数の名前があると、マトリックスで検索したときに漏れる。
+Standardize naming in `reads` and `writes` across the project. Use table names as-is, and choose names that make the resource type clear for non-table targets. Using multiple names for the same target causes lookups in the matrix to miss dependencies.
 
-## 導入の順序
+## Rollout Order
 
-1. 1 つのケイパビリティと 1 つのアダプタで、宣言から呼び出しまでを通す。
-2. 性質の異なる 2 つ目を作り、宣言の形が合うかを確かめる。書き込みを伴うものと、読み取りだけのものを組み合わせるとよい。
-3. 形が決まったら、残りのケイパビリティに広げる。
+1. Wire one capability and one adapter end-to-end from declaration to invocation.
+2. Add a second capability with a different profile—ideally combining a mutating capability and a read-only one—to confirm the declaration shape fits.
+3. Once the shape settles, roll it out to the remaining capabilities.
 
-最初からすべての機能を想定した仕組みを作らない。共通処理はすべてのケイパビリティに影響するため、必要になったものだけを加える。
+Do not design for every conceivable feature upfront. Shared entry point logic affects every capability, so add features only when needed.

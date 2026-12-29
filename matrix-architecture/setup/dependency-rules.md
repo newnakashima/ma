@@ -1,65 +1,65 @@
-# 依存の検査を組み込む
+# Setting Up Dependency Checks
 
-依存の向きは、文書に書くだけでは守られない。違反したときに自動で失敗し、直し方がわかる状態を作る。
+Dependency direction rules will not be upheld by documentation alone. Make violations fail automatically with error messages that explain how to fix them.
 
-## 検査する規則
+## Rules to Check
 
-| 違反 | 直し方 |
+| Violation | How to Fix |
 |---|---|
-| ケイパビリティが、他のケイパビリティに依存している | 常に一致すべき部分をリユーザブルに抽出するか、必要な手続きを自分の中に書く |
-| ケイパビリティが、アダプタに依存している | 必要な値を入力または実行者として受け取る |
-| リユーザブルが、ケイパビリティやアダプタに依存している | 必要な値を引数で受け取る。特定の機能のための処理なら、ケイパビリティへ戻す |
-| アダプタが、他のアダプタに依存している | 認証や入出力の共通部分をリユーザブルに抽出する |
-| アダプタが、DB や外部サービスに直接アクセスしている | 処理をケイパビリティへ移す。認証に必要なものは、リユーザブルを経由する |
-| ディレクトリの外から、ケイパビリティの内部モジュールを参照している | 入口だけを参照する |
-| リユーザブル同士の依存が循環している | 共通する部分を分けるか、1 つにまとめる |
+| A capability depends on another capability | Extract parts that must always stay consistent into a reusable, or write the needed procedure inside this capability |
+| A capability depends on an adapter | Receive the needed values through input or the actor |
+| A reusable depends on a capability or adapter | Accept the needed values as arguments; if the logic is specific to one feature, move it back to the capability |
+| An adapter depends on another adapter | Extract shared authentication or I/O logic into a reusable |
+| An adapter accesses a DB or external service directly | Move the logic to a capability; route authentication lookups through a reusable |
+| Code outside a capability directory imports an internal module of that capability | Import only the entry point |
+| Circular dependencies between reusables | Extract the common part or merge them into one |
 
-型だけの参照にも、同じ規則を適用する。他のケイパビリティの型を使うと、一方の入出力を変えたときに他方も確認する必要が生じる。
+Apply the same rules to type-only imports. Importing types from another capability means changing one capability's I/O forces you to inspect the other.
 
-実行時に組み立てたパスでの読み込みは、検査でもマトリックスの生成でも追跡できないため、禁止する。
+Forbid dynamic imports with paths constructed at runtime, as neither dependency checks nor matrix generation can trace them.
 
-次のコードは、規則の対象から除く。
+Exempt the following from these rules:
 
-- 複数のケイパビリティにまたがる不変条件のテスト
-- 起動時に接続や設定を作り、アダプタに渡す処理
+- Cross-capability invariant tests
+- Startup bootstrap code that creates connections and configuration and passes them to adapters
 
-## 検査の手段
+## Enforcement Mechanisms
 
-次の順に、使えるものを選ぶ。
+Choose the first viable option in this order:
 
-1. **言語の機能を使う。** パッケージやモジュールの公開範囲で表せる規則は、コンパイルの時点で違反を検出できる。
-2. **既存の検査ツールを使う。** JavaScript と TypeScript の dependency-cruiser、Python の import-linter、JVM の ArchUnit などが該当する。
-3. **小さなスクリプトを書く。** 配置規則が単純で、参照の書き方が限られている場合に向いている。
+1. **Use language features.** Rules expressible via package or module visibility catch violations at compile time.
+2. **Use an existing linter/checker.** Examples include `dependency-cruiser` (JavaScript/TypeScript), `import-linter` (Python), and `ArchUnit` (JVM).
+3. **Write a small script.** Suitable when the layout is simple and import syntax is limited.
 
-検査は、手元でも CI でも同じコマンドで実行できるようにする。エージェントは手元で実行した結果をもとに修正するため、CI でしか動かない検査は修正が遅れる。
+Make checks runnable with the exact same command locally and in CI. Agents fix issues based on local command output; checks that only run in CI slow down fixes.
 
-## エラーメッセージ
+## Error Messages
 
-違反した場所、規則の理由、直し方の選択肢を書く。直し方が複数ある場合は、選ぶための基準も書く。
+Include the violation location, the reason for the rule, and the available fixes. When multiple fixes exist, explain how to choose between them.
 
 ```text
 src/capabilities/cancel-order/index.ts:3
-  ケイパビリティ cancel-order が、別のケイパビリティ create-order を参照している。
-  一方を理解するために他方も読む必要が生じるため、この参照は禁止されている。
+  Capability cancel-order imports another capability create-order.
+  This import is forbidden because understanding one capability would require reading the other.
 
-  直し方:
-  - 片方だけが変更されたら不具合になる処理なら、src/reusables/ に抽出して両方から使う。
-  - そうでなければ、必要な処理を cancel-order の中に書く。
+  How to fix:
+  - If changing only one copy would cause a bug, extract the shared logic into src/reusables/ and call it from both.
+  - Otherwise, write the required logic directly inside cancel-order.
 ```
 
-「規則に違反している」とだけ表示すると、エージェントは検査を通すことだけを目的に、参照を別の経路へ移すことがある。
+Showing only "Rule violation" tempts agents to route the import through another path just to pass the check.
 
-## 既存の違反がある場合
+## Handling Existing Violations
 
-既存の違反を一覧に記録し、一覧にない違反だけを失敗させる。違反が解消したら、一覧からも削除する。解消済みの項目が残っている場合も失敗させると、一覧が実態と一致し続ける。
+Record existing violations in a baseline allowlist and fail only on violations not in the list. Remove entries as violations are resolved, and fail when stale entries remain so the list stays accurate.
 
-一覧に新しい項目を加えて検査を通すことは、原則として認めない。必要な場合は、理由と解消の条件を書く。
+As a rule, do not add new entries to make checks pass. When an exception is unavoidable, record the reason and the condition for removing it.
 
-## 検査できないこと
+## What Cannot Be Checked Automatically
 
-次の問題は、依存の向きだけでは検出できないため、レビューで確認する。
+Dependency direction checks cannot detect the following; verify them during code review:
 
-- アダプタに業務上の判断が書かれている。
-- リユーザブルに、特定のケイパビリティのための分岐がある。
-- 常に一致すべき処理が、重複したまま残っている。
-- 偶然似ているだけの処理が、リユーザブルになっている。
+- Business decisions written inside adapters.
+- Capability-specific branches inside reusables.
+- Logic that must stay consistent left duplicated.
+- Coincidentally similar logic extracted into a reusable.

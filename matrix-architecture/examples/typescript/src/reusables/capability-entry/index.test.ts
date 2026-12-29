@@ -6,7 +6,7 @@ import { CapabilityError, defineCapability } from "./index.ts";
 
 const actor = { id: "user-1", permissions: ["sample:run"] };
 
-/** 報告される失敗を想定していないテストで使う。報告されたらテストを失敗させる。 */
+/** Used in tests that do not expect reported failures; fails the test if called. */
 const reportUnexpected = (cause: unknown) => {
   throw cause;
 };
@@ -14,7 +14,7 @@ const reportUnexpected = (cause: unknown) => {
 function sample(run: () => Promise<{ done: boolean }>, mutates = false) {
   return defineCapability({
     name: "sample",
-    description: "共通処理を確認するためのケイパビリティ",
+    description: "Sample capability for testing shared entry point logic",
     input: z.object({ value: z.int() }),
     output: z.object({ done: z.boolean() }),
     errors: ["DECLARED"],
@@ -26,7 +26,7 @@ function sample(run: () => Promise<{ done: boolean }>, mutates = false) {
   });
 }
 
-test("権限または入力が不正なら、手続きを実行しない", async () => {
+test("does not run procedure when permission or input is invalid", async () => {
   const { db } = await openTestDb();
   let called = false;
   const capability = sample(async () => ({ done: (called = true) }));
@@ -45,7 +45,7 @@ test("権限または入力が不正なら、手続きを実行しない", async
   assert.equal(called, false);
 });
 
-test("宣言済みのエラーは結果として返す", async () => {
+test("returns declared errors as results", async () => {
   const { db } = await openTestDb();
   const capability = sample(async () => {
     throw new CapabilityError("DECLARED");
@@ -57,7 +57,7 @@ test("宣言済みのエラーは結果として返す", async () => {
   });
 });
 
-test("宣言していないエラーは、想定外のエラーとして投げる", async () => {
+test("throws undeclared errors as unexpected errors", async () => {
   const { db } = await openTestDb();
   const capability = sample(async () => {
     throw new CapabilityError("UNDECLARED");
@@ -69,7 +69,7 @@ test("宣言していないエラーは、想定外のエラーとして投げ�
   );
 });
 
-test("業務データを変更すると宣言したケイパビリティだけ、監査ログに残す", async () => {
+test("writes audit logs only for capabilities declared with mutates: true", async () => {
   const { db, raw } = await openTestDb();
   const run = async () => ({ done: true });
 
@@ -82,7 +82,7 @@ test("業務データを変更すると宣言したケイパビリティだけ�
   ]);
 });
 
-test("監査ログに残せなくても、手続きの結果を返し、失敗を報告する", async () => {
+test("returns the procedure result and reports failure if audit logging fails", async () => {
   const { db, raw } = await openTestDb();
   await raw.query(`DROP TABLE audit_logs`);
   const reported: unknown[] = [];
@@ -97,11 +97,11 @@ test("監査ログに残せなくても、手続きの結果を返し、失敗�
   assert.match(String(reported[0]), /audit_logs/);
 });
 
-test("監査ログに残せなくても、想定外のエラーの原因を投げる", async () => {
+test("rethrows the original unexpected error even if audit logging fails", async () => {
   const { db, raw } = await openTestDb();
   await raw.query(`DROP TABLE audit_logs`);
   const reported: unknown[] = [];
-  const original = new Error("手続きの失敗");
+  const original = new Error("procedure failed");
   const capability = sample(async () => {
     throw original;
   }, true);
@@ -117,6 +117,6 @@ test("監査ログに残せなくても、想定外のエラーの原因を投�
   assert.match(String(reported[0]), /audit_logs/);
 });
 
-test("手続き本体を外部に公開しない", () => {
+test("does not expose the procedure body externally", () => {
   assert.equal("run" in sample(async () => ({ done: true })), false);
 });

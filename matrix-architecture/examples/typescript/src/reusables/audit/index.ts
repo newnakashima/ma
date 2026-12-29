@@ -9,9 +9,9 @@ interface AuditDb {
 }
 
 /**
- * 監査ログ。業務データを変更すると宣言したすべてのケイパビリティに、入口の共通処理が適用する。
- * 失敗した呼び出しも残すため、手続きのトランザクションの外で記録する。
- * 記録に失敗すると例外を投げる。
+ * Audit logging. Implicitly applied by shared entry point logic to all capabilities declared as mutating business data.
+ * Recorded outside the procedure's transaction so failed invocations are also logged.
+ * Throws an exception if recording fails.
  */
 export const audit = {
   reads: [],

@@ -30,7 +30,7 @@ async function setup() {
   return { post, raw, unexpected };
 }
 
-test("リクエストを入力に変換し、結果をレスポンスに変換する", async () => {
+test("converts request to input and result to response", async () => {
   const { post } = await setup();
 
   assert.deepEqual(await post(`{"itemId":"item-1","quantity":1}`), {
@@ -39,7 +39,7 @@ test("リクエストを入力に変換し、結果をレスポンスに変換�
   });
 });
 
-test("認証できなければ 401 を返す", async () => {
+test("returns 401 when authentication fails", async () => {
   const { post } = await setup();
 
   assert.deepEqual(await post(`{"itemId":"item-1","quantity":1}`, "wrong"), {
@@ -48,7 +48,7 @@ test("認証できなければ 401 を返す", async () => {
   });
 });
 
-test("エラーを対応するステータスに変換する", async () => {
+test("maps errors to corresponding HTTP status codes", async () => {
   const { post } = await setup();
 
   assert.equal((await post(`not json`)).status, 400);
@@ -56,7 +56,7 @@ test("エラーを対応するステータスに変換する", async () => {
   assert.equal((await post(`{"itemId":"item-1","quantity":2}`)).status, 409);
 });
 
-test("想定外のエラーは報告し、詳細を返さない", async () => {
+test("reports unexpected errors without leaking details", async () => {
   const { post, raw, unexpected } = await setup();
   await raw.query(`UPDATE items SET price = 2000000000`);
 

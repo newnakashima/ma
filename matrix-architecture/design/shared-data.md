@@ -1,67 +1,67 @@
-# 複数のケイパビリティが同じデータを扱う
+# Multiple Capabilities Sharing Data
 
-コードはケイパビリティごとに分かれるが、データは分かれない。同じテーブルを扱うケイパビリティは、互いを呼び出していなくても、データの形と意味を通じて結合している。この文書では、その結合を安全に扱う方法を説明する。
+Code is split by capability, but data is not. Capabilities that touch the same table are coupled through the shape and meaning of that data even if they never call each other. This document explains how to manage that coupling safely.
 
-## 目次
+## Contents
 
-- 不変条件を置く場所
-- 状態遷移
-- 読み取り条件の意味
-- スキーマの変更
-- イベント連携
-- 不変条件のテスト
+- Where to Place Invariants
+- State Transitions
+- Meaning of Read Conditions
+- Schema Changes
+- Event Coordination
+- Testing Invariants
 
-## 不変条件を置く場所
+## Where to Place Invariants
 
-不変条件は、どのケイパビリティが書き込んでも成り立つ必要がある。「片方だけが変更されたら不具合になる」ため、重複のまま残さない。次の順に、使えるものを選ぶ。
+An invariant must hold regardless of which capability writes the data. Because changing only one copy would cause a bug, do not leave invariants duplicated. Choose the first viable option in this order:
 
-1. **DB の制約で表す。** `NOT NULL`、`CHECK`、`UNIQUE`、外部キーなどを使う。新しいケイパビリティが条件を知らずに書き込んでも、DB が拒否する。
-2. **リユーザブルで表す。** 状態遷移や複数の行にまたがる条件など、制約で表せないものが該当する。
-3. **手続きの中に書く。** 書き込むケイパビリティが 1 つだけの場合に限る。2 つ目が現れた時点で、1 か 2 に移す。
+1. **Express with DB constraints.** Use `NOT NULL`, `CHECK`, `UNIQUE`, foreign keys, and similar constraints. Even if a new capability writes without knowing the condition, the DB rejects it.
+2. **Express in a reusable.** Use this for conditions constraints cannot represent, such as state transitions or multi-row rules.
+3. **Write inside the procedure.** Only when a single capability writes the data. As soon as a second writer appears, move the invariant to option 1 or 2.
 
-DB の制約に違反した場合のエラーは、利用者に伝える文面にならないことが多い。利用者に理由を伝える必要がある条件は、手続きの中でも確認し、宣言したエラーを返す。最後の防御は制約が担うため、手続き側の確認が重複していてもよい。
+Errors from DB constraint violations are often unsuitable to show to users. For conditions where you need to explain the reason to callers, check them inside the procedure as well and return a declared error. Because the constraint acts as the final safeguard, duplicating the check in the procedure is fine.
 
-## 状態遷移
+## State Transitions
 
-注文の「作成済み」「発送済み」「取り消し済み」のような状態は、複数のケイパビリティが別々に書き換える。許可する遷移を各手続きに書くと、状態を追加したときに一部だけが古いまま残る。
+States like an order's "created", "shipped", and "canceled" are updated independently by multiple capabilities. Writing allowed transitions in each procedure risks leaving some procedures stale when a new state is added.
 
-- 許可する遷移は 1 か所にまとめ、純粋関数のリユーザブルにする。
-- 遷移に伴う処理は、それぞれのケイパビリティの手続きに書く。取り消しで在庫を戻す処理は、取り消しのケイパビリティだけが知っていればよい。
-- 現在の状態の確認と更新の間に、他の処理が割り込めないようにする。行をロックしてから確認するか、更新の条件に現在の状態を含める。
+- Consolidate allowed transitions in one place as a pure-function reusable.
+- Write the work associated with each transition inside that capability's procedure. Only the cancel-order capability needs to know about restoring inventory on cancellation.
+- Prevent concurrent operations from intervening between reading the current state and updating it. Lock the row before checking, or include the current state in the update condition.
 
-## 読み取り条件の意味
+## Meaning of Read Conditions
 
-「有効な注文」のような条件が複数のケイパビリティに現れたら、意味が一致している必要があるかを確認する。
+When a condition such as "active orders" appears in multiple capabilities, check whether its meaning must match across them:
 
-- 請求額と請求明細のように、食い違うと不具合になる場合は、条件をビューまたはリユーザブルにまとめる。
-- 管理画面の一覧と利用者向けの一覧のように、それぞれの都合で変わる場合は、重複のまま残す。名前が同じでも、意味が違うことがある。
+- If divergence would cause a bug—such as invoice totals vs. invoice line items—consolidate the condition in a view or reusable.
+- If each capability evolves for its own needs—such as an admin list vs. a customer-facing list—keep them duplicated. Two conditions can share a name while meaning different things.
 
-## スキーマの変更
+## Schema Changes
 
-テーブルを使うケイパビリティをマトリックスで調べ、変更前と変更後の形が共存できる期間を設ける。こうすると、ケイパビリティを 1 つずつ変更し、それぞれテストできる。
+Use the matrix to find all capabilities using the table, and create a transition period where the old and new shapes coexist. This lets you update and test capabilities one by one.
 
-列の意味だけが変わる場合は、型もテストも変わらず、見落としやすい。同じ列の意味を変えず、新しい名前の列を追加する。
+Changes that alter only the meaning of a column are easy to miss because types and tests may stay green. Instead of changing a column's meaning, add a new column with a new name.
 
-## イベント連携
+## Event Coordination
 
-複数の機能にまたがる処理では、まず同時に成立する必要があるかを確認する。
+For operations spanning multiple features, first determine whether they must succeed atomically:
 
-- **同時に成立する必要がある処理**は、1 つのケイパビリティの 1 つのトランザクションに書く。注文の作成と在庫の引き当てが該当する。
-- **後から成立すればよい処理**は、イベントで連携してよい。発送後のメール通知が該当する。
+- **Operations that must succeed together** belong in a single capability within one transaction—for example, creating an order and reserving inventory.
+- **Operations that can succeed later** may be coordinated via events—for example, sending an email notification after shipment.
 
-イベントを使うと、一方の手続きを読んでも他方の動作がわからなくなる。同時に成立する必要がない場合でも、処理が短く、失敗の扱いも同じなら、1 つの手続きに書くほうが読む範囲は狭い。
+Events make it harder to see downstream behavior when reading the publishing procedure. Even when atomicity is not required, if the work is short and failure handling is the same, keeping it in one procedure narrows the reading scope.
 
-イベントを使う場合は、次の性質を保つ。
+When using events, preserve these properties:
 
-- **発行と書き込みが食い違わない。** 書き込みと同じトランザクションで発行内容をテーブルに保存し、別の処理で配信するなどの方法をとる。このテーブルも `writes` に宣言する。
-- **同じイベントが 2 回届いても結果が変わらない。** 多くの配信の仕組みは、重複した配信を許している。処理済みのイベントを記録するか、処理自体を何度実行しても同じ結果になる形にする。
-- **順序が入れ替わっても壊れない。** 受け取った時点の状態を DB で確認し、イベントが届いた順序に依存しない。
-- **内容が安定している。** 起きた事実と、対象を特定する情報だけを載せる。発行側の内部の都合を載せると、購読側が発行側の実装に依存する。
+- **Publication and writes never diverge.** Persist the event payload in a table within the same transaction as the business write and deliver it asynchronously (for example, via the outbox pattern). Declare that table in `writes` as well.
+- **Delivering the same event twice produces the same result.** Most delivery systems allow duplicate delivery. Record processed events or make the operation idempotent.
+- **Out-of-order delivery does not break state.** Verify the current state in the DB when handling the event instead of relying on delivery order.
+- **Payloads stay stable.** Include only the fact that occurred and identifiers for the target entities. Including publisher internals couples subscribers to the publisher's implementation.
 
-イベントの内容を変えるときは、購読するケイパビリティをマトリックスで調べ、スキーマの変更と同じように、変更前と変更後の形が共存できる期間を設ける。
+When changing an event payload, check subscribing capabilities in the matrix and—just like schema changes—provide a transition period where old and new shapes coexist.
 
-## 不変条件のテスト
+## Testing Invariants
 
-ケイパビリティ単位のテストだけでは、組み合わせたときに不変条件が崩れることを検出できない。制約で表せない重要な不変条件には、複数のケイパビリティを入口から順に呼び出すテストを書く。
+Capability-level tests alone cannot detect invariants that break when capabilities are combined. For important invariants that cannot be enforced by DB constraints, write tests that invoke multiple capabilities in sequence through their entry points.
 
-例えば「引き当て済みの数量と残りの在庫の合計は一定である」という条件なら、作成、取り消し、再作成の順に呼び出し、合計が変わらないことを確認する。このテストは特定のケイパビリティに属さないため、ケイパビリティのディレクトリの外に置く。新しく書き込むケイパビリティを追加したら、このテストにも加える。
+For example, to verify that "reserved quantity plus remaining stock stays constant", call create, cancel, and create again in sequence and confirm the total never changes. Because these tests do not belong to any single capability, place them outside the capabilities directory. Whenever you add a new capability that writes to the same data, add it to these tests as well.

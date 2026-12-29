@@ -1,77 +1,77 @@
-# 既存コードベースから移行する
+# Migrating from an Existing Codebase
 
-移行の間は、古い構造と新しい構造が共存する。どの時点で中断しても動作し、どちらの構造に従うべきかがわかる状態を保つ。
+During migration, old and new structures coexist. Keep the codebase working even if migration pauses at any point, and make it clear which structure applies where.
 
-## 目次
+## Contents
 
-- 移行する機能の選び方
-- 共存する間の規則
-- 動作を保つ
-- 共有されていたコード
-- 切り替え
-- 進み具合の記録
-- 移行しない部分
+- Choosing Which Feature to Migrate
+- Rules During Coexistence
+- Preserving Behavior
+- Previously Shared Code
+- Cutover
+- Tracking Progress
+- Parts Left Unmigrated
 
-## 移行する機能の選び方
+## Choosing Which Feature to Migrate
 
-最初の機能は、次の条件に合うものから選ぶ。
+Pick the first feature using these criteria:
 
-- これからも変更が続く。変更されない機能を移しても、読む範囲が狭くなる利点を得られない。
-- 外側から動作を確認できる。
-- 他の機能と共有しているコードが少ない。
+- It will continue to change. Migrating static code yields no benefit from narrower context.
+- Its behavior can be verified from the outside.
+- It shares little code with other features.
 
-最も複雑な機能から始めない。入口の宣言の形やテストの環境は、最初の数個を移す間に変わることが多い。
+Do not start with the most complex feature. Entry point declarations and test setups often evolve while migrating the first few features.
 
-## 共存する間の規則
+## Rules During Coexistence
 
-| 呼び出し | 扱い |
+| Call Direction | Policy |
 |---|---|
-| 古い入口から、ケイパビリティを呼び出す | 認める。古い入口をアダプタとして使う |
-| ケイパビリティから、古い共有コードを呼び出す | リユーザブルの基準を満たすものだけ認め、リユーザブルの場所へ移す |
-| ケイパビリティから、古いサービス層などを呼び出す | 認めない。必要な処理を手続きの中に取り込む |
-| 古いサービス層などから、ケイパビリティを呼び出す | 認めない。呼び出し元の機能も移行の対象に含めるか、必要な処理を古い側に残す |
+| Legacy entry point -> Capability | Allowed. Treat the legacy entry point as an adapter. |
+| Capability -> Legacy shared code | Allowed only if it meets reusable criteria; move it to the reusables directory. |
+| Capability -> Legacy service layer, etc. | Forbidden. Inline the needed logic into the procedure. |
+| Legacy service layer, etc. -> Capability | Forbidden. Either include the caller in the migration or keep the needed logic on the legacy side. |
 
-古いサービス層を呼び出すだけのケイパビリティを作っても、読む必要のある範囲は狭くならない。
+A capability that merely delegates to a legacy service layer does not shrink the context an agent has to read.
 
-同じテーブルに、古いコードと新しいケイパビリティの両方が書き込む期間がある。古いコードが守っている不変条件を、移行の前に調べる。
+During migration, both legacy code and new capabilities may write to the same tables. Identify the invariants upheld by legacy code before migrating.
 
-## 動作を保つ
+## Preserving Behavior
 
-移行と同時に動作を変えない。現在の動作を、望ましくないものも含めて、外側から呼び出すテストで固定する。ミドルウェアや DB のトリガーなど、手続きに現れない動作も対象にする。
+Do not change behavior while migrating. Pin the current behavior—including undesirable quirks—with tests invoked from the outside, covering implicit behavior such as middleware and DB triggers.
 
-処理の取り込みと整理は、そのテストが新しい手続きを通る状態で進める。古いコードだけを通るテストが成功しても、新しい手続きの動作は確かめられない。
+Do all inlining and cleanup while those tests execute the new procedure. Tests passing through legacy code do not verify the new procedure.
 
-移行中に見つけた不具合は記録し、移行が終わってから別の変更として直す。同時に行うと、テストが失敗した原因が移行と修正のどちらにあるかを判断できない。
+Record any bugs discovered during migration and fix them in a separate change afterward. Mixing migration and bug fixes makes it hard to tell why a test failed.
 
-移し終えた機能の古いコードは、すぐに削除する。同じ処理が 2 つある状態が続くと、どちらを変更すべきかわからなくなる。
+Delete legacy code for a migrated feature immediately once cut over. Leaving two copies of the same logic makes it unclear which one to edit.
 
-## 共有されていたコード
+## Previously Shared Code
 
-共有されているという事実は、リユーザブルにする理由にならない。「重複かリユーザブルか」の基準で、改めて判断する。
+Being shared in the legacy codebase is not a reason to make something a reusable. Re-evaluate it against "Duplicate or Reusable?":
 
-- **片方だけが変更されたら不具合になるもの**は、リユーザブルへ移し、移行していない機能からも同じものを使う。
-- **それ以外で、機能ごとの分岐やフラグがあるもの**は、対象の機能に必要な部分だけを手続きに取り込む。元のコードは、他の機能が使わなくなるまで残す。
-- **汎用のリポジトリや基底クラス**は、実際に実行されるクエリや処理に展開して取り込む。使っていない操作は取り込まない。
+- **Logic where changing only one copy causes a bug**: Move it to reusables and use it from both migrated and unmigrated features.
+- **Other shared code with feature-specific branches or flags**: Inline only the slice needed by the target feature into its procedure. Leave the original until other features stop using it.
+- **Generic repositories or base classes**: Expand them into the actual queries and logic executed, and inline only what is used.
 
-判断に迷う場合は、変更の履歴を調べる。一方の機能のための変更が、他方に影響しないよう分岐で避けられてきたコードは、重複として取り込むほうがよい。
+When unsure, inspect git history. Code that accumulated branches to isolate changes for one feature from another is better inlined as duplication.
 
-## 切り替え
+## Cutover
 
-- 切り替えは入口で行い、すぐに戻せるようにする。
-- 読み取りだけの機能では、古い実装と新しい実装の両方を実行し、結果を比べる方法を使える。
-- 書き込みを伴う機能では、両方を実行しない。同じ操作が 2 回行われるためである。テスト環境で、書き込まれた内容を比べる。
-- データの形を変える必要がある場合は、機能の移行と分けて行う。
+- Perform cutover at the entry point so it can be reverted quickly.
+- For read-only features, you can run both old and new implementations and compare their results.
+- For mutating features, never run both in parallel against the same state—that performs the operation twice. Compare persisted state in a test environment instead.
+- If data shape changes are needed, separate them from the feature migration.
 
-## 進み具合の記録
+## Tracking Progress
 
-エージェントは、周囲のコードを手本にする。古い構造が多く残っている間は、何に従うべきかを CLAUDE.md や AGENTS.md に書く。
+Agents imitate surrounding code. While significant legacy structure remains, document in `CLAUDE.md` or `AGENTS.md` what to follow:
 
-- 新しい機能は、ケイパビリティとして書く。
-- 移行していない機能の小さな修正は、既存の構造のまま行う。修正のついでに移行しない。
-- 移行が終わった範囲と、次に移す機能を示す。
+- Write new features as capabilities.
+- Make small fixes in unmigrated features using their existing structure—do not opportunistically migrate during a fix.
+- List what has been migrated and which feature is next.
 
-依存の検査は、移行した範囲から有効にする。
+Enable dependency checks incrementally for migrated areas.
 
-## 移行しない部分
+## Parts Left Unmigrated
 
-変更の予定がない機能は、古い構造のまま残してよい。その場合は、移行しないと決めたことを記録する。記録がないと、移行の途中なのか、意図して残しているのかを区別できない。
+Features with no planned changes may remain in the legacy structure. Record explicitly that you chose not to migrate them so readers can tell intentional decisions apart from an incomplete migration.
