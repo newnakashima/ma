@@ -6,7 +6,7 @@ Matrix Architecture is a way of structuring code that assumes AI agents will rea
 
 The name comes from its two axes: vertical capabilities crossed by horizontal reusables.
 
-This repository contains an [Agent Skill](https://code.claude.com/docs/en/skills) that guides Claude Code in designing, implementing, migrating, and reviewing code with this architecture. The skill documentation and the comments in the example are written in Japanese.
+This repository contains an [Agent Skill](https://agentskills.io/) that guides AI coding agents in designing, implementing, migrating, and reviewing code with this architecture.
 
 ## Concepts
 
@@ -30,25 +30,23 @@ Localizing the context of code makes coupling through data harder to see in the 
 
 ## Installation
 
-Clone the repository and copy the `matrix-architecture` directory into your skills directory.
+Clone the repository and copy the `matrix-architecture` directory into your agent's skills directory (for example, `~/.agents/skills/` for user-wide use or `.agents/skills/` in a single project; check your agent's documentation for the exact path).
 
 ```bash
 git clone https://github.com/newnakashima/ma.git
-mkdir -p ~/.claude/skills
-cp -R ma/matrix-architecture ~/.claude/skills/
+mkdir -p ~/.agents/skills
+cp -R ma/matrix-architecture ~/.agents/skills/
 ```
-
-To use it in a single project, copy it to `.claude/skills/` in that project instead.
 
 ## Usage
 
-The skill applies only to projects that have adopted Matrix Architecture or are considering it. To adopt it, state so in the project's `CLAUDE.md`:
+The skill applies only to projects that have adopted Matrix Architecture or are considering it. To adopt it, state so in your project's agent instructions file (such as `AGENTS.md`) or `README.md`:
 
 ```markdown
 This project uses Matrix Architecture. Follow the matrix-architecture skill when designing, implementing, or reviewing code.
 ```
 
-You can also invoke it directly with `/matrix-architecture`.
+You can also ask your agent directly to follow the `matrix-architecture` skill (or invoke it by name if your agent supports explicit skill invocation).
 
 ## Contents
 

@@ -6,7 +6,7 @@ Matrix Architecture は、AI エージェントがコードを読み書きする
 
 縦軸のケイパビリティと横軸のリユーザブルが交差する様子から、この名前が付いています。
 
-このリポジトリには、この設計に沿った設計、実装、移行、レビューを Claude Code に行わせるための [Agent Skill](https://code.claude.com/docs/ja/skills) が入っています。Skill の文書と実装例のコメントは日本語で書かれています。
+このリポジトリには、この設計に沿った設計、実装、移行、レビューを AI コーディングエージェントに行わせるための [Agent Skill](https://agentskills.io/) が入っています。Skill の文書と実装例のコメントは英語で書かれています。
 
 ## 用語
 
@@ -30,25 +30,23 @@ Matrix Architecture は、AI エージェントがコードを読み書きする
 
 ## インストール
 
-リポジトリをクローンし、`matrix-architecture` ディレクトリを Skill のディレクトリにコピーします。
+リポジトリをクローンし、`matrix-architecture` ディレクトリを使用しているエージェントの Skill ディレクトリにコピーします（例: ユーザー全体で使う場合は `~/.agents/skills/`、1 つのプロジェクトだけで使う場合はそのプロジェクトの `.agents/skills/`。正確なパスは各エージェントのドキュメントを確認してください）。
 
 ```bash
 git clone https://github.com/newnakashima/ma.git
-mkdir -p ~/.claude/skills
-cp -R ma/matrix-architecture ~/.claude/skills/
+mkdir -p ~/.agents/skills
+cp -R ma/matrix-architecture ~/.agents/skills/
 ```
-
-1 つのプロジェクトだけで使う場合は、そのプロジェクトの `.claude/skills/` にコピーします。
 
 ## 使い方
 
-この Skill は、Matrix Architecture を採用しているプロジェクトと、採用を検討しているプロジェクトにだけ適用されます。採用する場合は、プロジェクトの `CLAUDE.md` に次のように書きます。
+この Skill は、Matrix Architecture を採用しているプロジェクトと、採用を検討しているプロジェクトにだけ適用されます。採用する場合は、プロジェクトのエージェント向け指示ファイル（`AGENTS.md` など）や `README.md` に次のように書きます。
 
 ```markdown
 このプロジェクトは Matrix Architecture を採用している。コードの設計、実装、レビューでは matrix-architecture の Skill に従う。
 ```
 
-`/matrix-architecture` と入力して、直接呼び出すこともできます。
+プロンプトで `matrix-architecture` の Skill に従うよう直接指示することもできます（明示的な Skill の呼び出しに対応しているエージェントでは、Skill 名で呼び出せます）。
 
 ## 収録内容
 
