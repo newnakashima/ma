@@ -330,3 +330,4 @@ Read the following files only when working on the corresponding topic:
 | `setup/dependency-rules.md` | When setting up dependency checks in lint or CI. |
 | `setup/migration.md` | When migrating from an existing codebase. |
 | `examples/typescript/README.md` | When you need a runnable TypeScript implementation example. |
+| `examples/go/README.md` | When you need a runnable Go implementation example. |
