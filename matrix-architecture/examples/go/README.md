@@ -27,10 +27,13 @@ Requires Go 1.26 or later and a PostgreSQL server for testing. Copy this directo
 
 ```bash
 docker run --rm -d --name matrix-example-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:16
+until docker exec matrix-example-db pg_isready -h 127.0.0.1 -U postgres; do sleep 0.5; done
 export TEST_DATABASE_URL='postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable'
 go vet ./...
 go test ./...
 ```
+
+The `until` line waits for the server to finish initializing. When you are done, stop and remove the server with `docker stop matrix-example-db`.
 
 Each test creates its own PostgreSQL schema and drops it at the end, so tests can run in parallel on one server. Never point `TEST_DATABASE_URL` to a production database.
 

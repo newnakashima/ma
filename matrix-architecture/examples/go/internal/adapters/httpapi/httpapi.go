@@ -35,7 +35,12 @@ type Dependencies struct {
 	ReportUnexpected func(error)
 }
 
+// NewHandler panics if a dependency is missing, so that the omission surfaces at
+// startup instead of on the first request that needs it.
 func NewHandler(deps Dependencies) http.Handler {
+	if deps.DB == nil || deps.Authenticate == nil || deps.ReportUnexpected == nil {
+		panic("httpapi: DB, Authenticate, and ReportUnexpected are required")
+	}
 	mux := http.NewServeMux()
 	for pattern, c := range routes {
 		mux.Handle(pattern, handle(c, deps))
@@ -59,10 +64,15 @@ func handle(c capability.Invoker, deps Dependencies) http.HandlerFunc {
 			return
 		}
 
-		// Treat unreadable bodies as empty so shared entry point logic returns INVALID_INPUT
+		// A body that was not fully received is a transport failure, so do not invoke the capability
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			writeError(w, http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE")
+			return
+		}
 		if err != nil {
-			body = nil
+			writeError(w, http.StatusBadRequest, "BODY_UNREADABLE")
+			return
 		}
 		output, err := c.ExecuteJSON(r.Context(), body, capability.Env{
 			DB:               deps.DB,

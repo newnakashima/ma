@@ -1,9 +1,12 @@
 package testsupport_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"example.com/matrix-architecture-example/internal/reusables/capability"
 	"example.com/matrix-architecture-example/internal/testsupport"
@@ -65,4 +68,28 @@ func TestRequiresReadsForNonLookupReadsEvenOnAWrittenTable(t *testing.T) {
 
 	declaration.Reads = []string{"items", "orders"}
 	assertReports(t, "never exercised", log, declaration)
+}
+
+func TestDoesNotBreakTransactionsThatUseControlStatements(t *testing.T) {
+	t.Parallel()
+	log := &testsupport.AccessLog{}
+	db := testsupport.OpenDB(t, log)
+
+	err := pgx.BeginTxFunc(t.Context(), db.Pool, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL lock_timeout = '1s'`); err != nil {
+			return err
+		}
+		rolledBack := errors.New("roll back to savepoint")
+		if err := pgx.BeginFunc(t.Context(), tx, func(pgx.Tx) error { return rolledBack }); err != rolledBack {
+			return err
+		}
+		return pgx.BeginFunc(t.Context(), tx, func(nested pgx.Tx) error {
+			_, err := nested.Exec(t.Context(), `UPDATE items SET stock = 0`)
+			return err
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log.AssertMatches(t, capability.Declaration{Mutates: true, Writes: []string{"items"}})
 }

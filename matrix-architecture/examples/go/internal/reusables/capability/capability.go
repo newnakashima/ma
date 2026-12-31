@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime/debug"
 	"slices"
 	"time"
@@ -41,7 +42,16 @@ type Env struct {
 	DB    *pgxpool.Pool
 	Actor Actor
 	// ReportUnexpected reports failures that do not alter the call outcome to operators.
+	// If nil, they are written to the default slog logger.
 	ReportUnexpected func(error)
+}
+
+func (e Env) report(err error) {
+	if e.ReportUnexpected == nil {
+		slog.Error("unexpected failure", "error", err)
+		return
+	}
+	e.ReportUnexpected(err)
 }
 
 type Declaration struct {
@@ -99,9 +109,15 @@ func (c *Capability[I, O]) Execute(ctx context.Context, input I, env Env) (O, er
 
 // ExecuteJSON is Execute for input that is still encoded as JSON.
 func (c *Capability[I, O]) ExecuteJSON(ctx context.Context, rawInput []byte, env Env) (any, error) {
-	return c.execute(ctx, env, func() (input I, err error) {
-		err = json.Unmarshal(rawInput, &input)
-		return input, err
+	return c.execute(ctx, env, func() (I, error) {
+		// Decode via a pointer because JSON null would otherwise leave a zero value without an error
+		var input *I
+		err := json.Unmarshal(rawInput, &input)
+		if err != nil || input == nil {
+			var zero I
+			return zero, ErrInvalidInput
+		}
+		return *input, nil
 	})
 }
 
@@ -161,6 +177,6 @@ func (c *Capability[I, O]) recordAudit(ctx context.Context, env Env, err error) 
 	defer cancel()
 	entry := audit.Entry{Capability: c.Name, ActorID: env.Actor.ID, Outcome: outcome}
 	if err := audit.Record(ctx, env.DB, entry); err != nil {
-		env.ReportUnexpected(fmt.Errorf("record audit log for %s: %w", c.Name, err))
+		env.report(fmt.Errorf("record audit log for %s: %w", c.Name, err))
 	}
 }

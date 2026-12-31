@@ -134,6 +134,36 @@ func TestPreservesTheOutcomeAndReportsIfAuditLoggingFails(t *testing.T) {
 	}
 }
 
+// optionalInput accepts its zero value, so Valid cannot catch a JSON null.
+type optionalInput struct{ Limit int }
+
+func (optionalInput) Valid() bool { return true }
+
+func TestRejectsJSONNullEvenIfTheZeroValueIsValid(t *testing.T) {
+	t.Parallel()
+	c := capability.Define(capability.Declaration{Name: "optional", Permission: "sample:run"},
+		func(context.Context, optionalInput, capability.Env) (output, error) { return succeed() })
+	env := capability.Env{Actor: actor, ReportUnexpected: testsupport.FailOnReport(t)}
+
+	if _, err := c.ExecuteJSON(t.Context(), []byte(`null`), env); err != capability.ErrInvalidInput {
+		t.Errorf("null: got %v", err)
+	}
+	if _, err := c.ExecuteJSON(t.Context(), []byte(`{}`), env); err != nil {
+		t.Errorf("{}: got %v", err)
+	}
+}
+
+func TestPreservesTheOutcomeIfAuditLoggingFailsWithoutAReporter(t *testing.T) {
+	t.Parallel()
+	db := testsupport.OpenDB(t, nil)
+	db.Exec(t, `DROP TABLE audit_logs`)
+	env := capability.Env{DB: db.Pool, Actor: actor}
+
+	if got, err := sample(true, succeed).Execute(t.Context(), input{Value: 1}, env); err != nil || !got.Done {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
 func TestDefinePanicsWhenPermissionIsMissing(t *testing.T) {
 	t.Parallel()
 	defer func() {

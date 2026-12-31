@@ -48,8 +48,7 @@ func (l *AccessLog) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pg
 	if ctx.Value(explainingKey{}) != nil {
 		return ctx // This is the EXPLAIN issued below
 	}
-	switch strings.ToLower(data.SQL) {
-	case "begin", "commit", "rollback":
+	if isSessionControl(data.SQL) {
 		return ctx
 	}
 
@@ -72,6 +71,15 @@ func (l *AccessLog) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pg
 	return ctx
 }
 
+// isSessionControl reports whether a statement only controls the transaction or
+// session. Such statements access no tables, and since EXPLAIN rejects them,
+// trying it would abort the open transaction.
+func isSessionControl(sql string) bool {
+	words := strings.Fields(strings.ToLower(sql))
+	return len(words) > 0 &&
+		slices.Contains([]string{"begin", "commit", "rollback", "savepoint", "release", "set"}, words[0])
+}
+
 // TraceQueryEnd implements pgx.QueryTracer. A query that cannot be explained
 // usually fails by itself; if it succeeded, its accesses went unrecorded.
 func (l *AccessLog) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
@@ -91,7 +99,9 @@ func (l *AccessLog) visit(node planNode, target string) {
 	}
 	table := node.RelationName
 	if node.NodeType == "ModifyTable" {
-		l.writes[table] = true
+		if table != "" {
+			l.writes[table] = true
+		}
 		target = table
 		if node.Operation == "Insert" {
 			target = ""
