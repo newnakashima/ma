@@ -99,9 +99,7 @@ func (l *AccessLog) visit(node planNode, target string) {
 	}
 	table := node.RelationName
 	if node.NodeType == "ModifyTable" {
-		if table != "" {
-			l.writes[table] = true
-		}
+		l.writes[table] = true
 		target = table
 		if node.Operation == "Insert" {
 			target = ""
