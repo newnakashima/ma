@@ -54,3 +54,4 @@ cp -R ma/matrix-architecture ~/.agents/skills/
 - [`matrix-architecture/design/`](matrix-architecture/design/) では、共有データ、リユーザブルの暗黙の適用、テストを扱います。
 - [`matrix-architecture/setup/`](matrix-architecture/setup/) では、入口の宣言、アダプタ、マトリックスの生成、依存の検査、移行を扱います。
 - [`matrix-architecture/examples/typescript/`](matrix-architecture/examples/typescript/) には、`create-order` を TypeScript で実行できる形にした例があります。
+- [`matrix-architecture/examples/go/`](matrix-architecture/examples/go/) には、`create-order` を Go で実行できる形にした例があります。

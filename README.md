@@ -54,3 +54,4 @@ You can also ask your agent directly to follow the `matrix-architecture` skill (
 - [`matrix-architecture/design/`](matrix-architecture/design/): shared data, implicitly applied reusables, and testing
 - [`matrix-architecture/setup/`](matrix-architecture/setup/): entry point declarations, adapters, matrix generation, dependency checks, and migration
 - [`matrix-architecture/examples/typescript/`](matrix-architecture/examples/typescript/): a runnable TypeScript example of `create-order`
+- [`matrix-architecture/examples/go/`](matrix-architecture/examples/go/): a runnable Go example of `create-order`
